@@ -1,0 +1,61 @@
+{
+  "vision_and_quality": {
+    "vision_adapter_status": {
+      "mode": "honest_observation_fallback",
+      "model_name": "quality-and-human-observation-fallback",
+      "model_version": "1.0.0",
+      "license": "Apache-2.0 / Built-in OpenCV Quality Analyzer",
+      "supported_classes": [],
+      "weights_installed": false,
+      "note": "No PPE object-detection ONNX weights found in models/. Image quality telemetry runs locally via OpenCV; PPE classification requires human review or optional ONNX PPE weights."
+    },
+    "ppe_object_detection_evaluated": false,
+    "ppe_object_detection_note": "PPE object-detection model precision/recall is NOT evaluated because no optional ONNX PPE weights are installed in models/. Quality gate metrics below are real measurements from OpenCV.",
+    "quality_gate_samples": 6,
+    "quality_gate_confusion_matrix": {
+      "tp_degraded": 3,
+      "fp_degraded": 0,
+      "tn_adequate": 3,
+      "fn_adequate": 0
+    },
+    "quality_gate_metrics": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 3
+    },
+    "mean_inference_ms": 26.28
+  },
+  "risk_engine": {
+    "total_cases": 8,
+    "passed_cases": 8,
+    "consistency_rate": 1.0
+  },
+  "verification_comparator": {
+    "total_pairs": 5,
+    "correct_outcomes": 5,
+    "accuracy": 1.0,
+    "confusion_matrix": {
+      "VERIFIED": {
+        "VERIFIED": 2,
+        "REJECTED": 0,
+        "INCONCLUSIVE": 0
+      },
+      "REJECTED": {
+        "VERIFIED": 0,
+        "REJECTED": 2,
+        "INCONCLUSIVE": 0
+      },
+      "INCONCLUSIVE": {
+        "VERIFIED": 0,
+        "REJECTED": 0,
+        "INCONCLUSIVE": 1
+      }
+    }
+  },
+  "agent_governance": {
+    "recorded_executions_in_db": 21,
+    "failed_executions_in_db": 0,
+    "unauthorized_tool_blocked": true
+  }
+}
