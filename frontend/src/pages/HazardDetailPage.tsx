@@ -39,6 +39,7 @@ export const HazardDetailPage: React.FC = () => {
 
   const { hazard: h, primary_evidence: ev, corrective_actions: actions } = data;
   const limitations = (h.uncertainty?.limitations as string[]) || [];
+  const histContext = h.uncertainty?.historical_context as { recurrence_pattern?: string; historical_summary?: string } | undefined;
 
   const handleReview = async (decision: 'confirmed' | 'rejected' | 'needs_clarification') => {
     setErr(null);
@@ -76,12 +77,24 @@ export const HazardDetailPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card title="Linked Visual Evidence & Quality Telemetry" subtitle={ev ? `${ev.evidence_code} • ${ev.original_filename}` : 'Observation-only record'}>
-          <AuthImage evidenceId={ev?.id} mimeType={ev?.mime_type} alt={h.title} className="w-full h-64 object-contain bg-slate-100 rounded border mb-3" />
-          {ev?.annotated_preview_url && (
-            <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded text-xs text-blue-900">
-              Annotated model bounding-box preview generated separately (`{ev.annotated_preview_url}`); original image remains unmodified.
+          <div className={ev?.annotated_preview_url ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3' : 'mb-3'}>
+            <div>
+              {ev?.annotated_preview_url && <div className="text-[11px] font-semibold text-slate-600 mb-1">Original Immutable Photo</div>}
+              <AuthImage evidenceId={ev?.id} mimeType={ev?.mime_type} alt={h.title} className="w-full h-64 object-contain bg-slate-100 rounded border" />
             </div>
-          )}
+            {ev?.annotated_preview_url && (
+              <div>
+                <div className="text-[11px] font-semibold text-blue-800 mb-1">AI Model Bounding-Box Preview</div>
+                <AuthImage
+                  evidenceId={ev.id}
+                  filePathOverride={ev.annotated_preview_url}
+                  mimeType="image/png"
+                  alt={`${h.title} annotated`}
+                  className="w-full h-64 object-contain bg-slate-100 rounded border border-blue-300"
+                />
+              </div>
+            )}
+          </div>
           <div className="text-xs space-y-1.5 text-slate-700">
             <div><strong>Model Used:</strong> {h.detection_model_name} (v{h.detection_model_version})</div>
             <div>
@@ -112,6 +125,12 @@ export const HazardDetailPage: React.FC = () => {
                 ))}
               </ul>
             </div>
+            {histContext?.historical_summary && (
+              <div className="mt-3 bg-indigo-50 border border-indigo-200 rounded-md p-3 text-xs text-indigo-900">
+                <strong>Historical Repeat-Hazard Analysis ({String(histContext.recurrence_pattern || 'isolated').replace(/_/g, ' ')}):</strong>{' '}
+                {histContext.historical_summary}
+              </div>
+            )}
           </Card>
 
           {h.risk_assessment && (

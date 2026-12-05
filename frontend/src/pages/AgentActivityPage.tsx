@@ -6,12 +6,29 @@ import { useAuth } from '@/context/AuthContext';
 import type { AgentExecutionItem } from '@/types';
 import { Button, Card, EmptyState, ErrorBanner, LoadingState, StatusBadge, ToastSuccess } from '@/components/ui/Primitives';
 
+interface AgentMetrics {
+  total_executions: number;
+  successful_executions: number;
+  failed_executions: number;
+  execution_success_rate_pct: number;
+  mean_duration_ms: number | null;
+  total_retries: number;
+  total_tool_invocations: number;
+  tool_success_rate_pct: number;
+  unauthorized_tool_blocks: number;
+}
+
 export const AgentActivityPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const qc = useQueryClient();
   const [agentFilter, setAgentFilter] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<string | null>(null);
+
+  const { data: metrics } = useQuery({
+    queryKey: ['agent-metrics'],
+    queryFn: () => apiRequest<AgentMetrics>('/agents/metrics'),
+  });
 
   const { data: executions = [], isLoading, error, refetch } = useQuery({
     queryKey: ['agent-executions', agentFilter],
@@ -50,6 +67,35 @@ export const AgentActivityPage: React.FC = () => {
       </div>
 
       <ToastSuccess message={toast} />
+
+      {metrics && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-slate-500">Executions</div>
+            <div className="text-xl font-bold text-navy-900 mt-1">{metrics.total_executions}</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-slate-500">Success Rate</div>
+            <div className="text-xl font-bold text-emerald-700 mt-1">{metrics.execution_success_rate_pct}%</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-slate-500">Mean Duration</div>
+            <div className="text-xl font-bold text-slate-800 mt-1">{metrics.mean_duration_ms !== null ? `${metrics.mean_duration_ms}ms` : 'N/A'}</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-slate-500">Tool Calls</div>
+            <div className="text-xl font-bold text-blue-700 mt-1">{metrics.total_tool_invocations}</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-slate-500">Tool Success</div>
+            <div className="text-xl font-bold text-emerald-700 mt-1">{metrics.tool_success_rate_pct}%</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3">
+            <div className="text-slate-500">Blocked / Retries</div>
+            <div className="text-xl font-bold text-amber-700 mt-1">{metrics.unauthorized_tool_blocks} / {metrics.total_retries}</div>
+          </div>
+        </div>
+      )}
 
       {executions.length === 0 ? (
         <EmptyState title="No agent executions yet" description="Submit an inspection or review a hazard to observe live multi-agent orchestration." />

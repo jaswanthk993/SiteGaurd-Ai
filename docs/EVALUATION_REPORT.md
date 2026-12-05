@@ -4,15 +4,15 @@
 
 ## 1. Computer Vision & Multi-Condition Image Quality Gate
 
-- **Active Mode:** `honest_observation_fallback` (`quality-and-human-observation-fallback`)
-- **PPE Weights Installed:** `False`
-- **PPE Object-Detection Limitation:** PPE object-detection model precision/recall is NOT evaluated because no optional ONNX PPE weights are installed in models/. Quality & uncertainty gate metrics below are real measurements from OpenCV.
+- **Active Mode:** `local_onnx_ppe` (`construction-ppe-safety-yolov8n-onnx`)
+- **PPE Weights Installed:** `True`
+- **PPE Object-Detection Limitation:** Local ONNX PPE model (construction-ppe-safety-yolov8n-onnx) IS installed and executed CPU inference across all 9 samples; however, photorealistic ground-truth labeled construction photographs are not bundled in Git, so per-class field Precision/Recall/F1 is not claimed from synthetic Pillow drawings.
 - **OpenCV Quality & Uncertainty Gate (n=9 synthetic conditions: normal lighting, low lighting, occlusion, distant/angled partial worker, multi-worker, helmet color variance, blur):**
   - Precision (Degraded Detection): **1.0**
   - Recall (Degraded Detection): **1.0**
   - F1 Score: **1.0**
   - Confusion Matrix: `{'tp_degraded': 4, 'fp_degraded': 0, 'tn_adequate': 5, 'fn_adequate': 0}`
-  - Mean Analysis Latency: **26.18 ms/image**
+  - Mean Analysis Latency: **134.95 ms/image**
 
 ## 2. Deterministic Risk Assessment Engine
 

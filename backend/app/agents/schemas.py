@@ -125,6 +125,22 @@ class RecordFollowUpOutput(BaseModel):
     follow_up_id: str
 
 
+class AnalyzeRepeatHazardInput(BaseModel):
+    site_id: str
+    zone_id: Optional[str] = None
+    category: str
+    exclude_hazard_id: Optional[str] = None
+
+
+class AnalyzeRepeatHazardOutput(BaseModel):
+    total_prior_occurrences: int
+    zone_occurrences: int
+    prior_confirmed_count: int
+    unresolved_actions_count: int
+    recurrence_pattern: str  # isolated | zone_recurring | site_wide_chronic
+    historical_summary: str
+
+
 # ---- Agent Structured Outputs ----
 
 class InspectionAgentOutput(BaseModel):

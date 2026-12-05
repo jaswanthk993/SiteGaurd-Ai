@@ -41,8 +41,12 @@ export const InspectionCreatePage: React.FC = () => {
     site_id: z.string().min(1, t('err_site_required')),
     zone_id: z.string().optional(),
     inspection_type: z.string().min(1, 'Inspection type is required'),
-    summary_notes: z.string().min(5, t('err_notes_short')),
+    summary_notes: z.string().optional().default(''),
     worker_friendly_mode: z.boolean().default(false),
+  }).superRefine((val, ctx) => {
+    if (!val.worker_friendly_mode && (!val.summary_notes || val.summary_notes.trim().length < 5)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['summary_notes'], message: t('err_notes_short') });
+    }
   });
   type InspectionFormValues = z.infer<typeof inspectionSchema>;
 
@@ -76,14 +80,17 @@ export const InspectionCreatePage: React.FC = () => {
     setErr(null);
     setSubmitting(true);
     try {
+      const resolvedNotes =
+        (values.summary_notes || '').trim() ||
+        `Worker safety report submitted for ${values.inspection_type}.`;
       const created = await apiRequest<{ id: string }>('/inspections', {
         method: 'POST',
         body: JSON.stringify({
           site_id: values.site_id,
           zone_id: values.zone_id || null,
           inspection_type: values.inspection_type,
-          summary_notes: values.summary_notes,
-          initial_observation: values.summary_notes,
+          summary_notes: resolvedNotes,
+          initial_observation: resolvedNotes,
           worker_friendly_mode: values.worker_friendly_mode,
           status: 'draft',
         }),
@@ -207,7 +214,9 @@ export const InspectionCreatePage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {workerMode ? 'What safety concern did you see? *' : 'Inspector Observations & Context *'}
+              {workerMode
+                ? (lang === 'ar' ? 'أضف ملاحظة اختيارية (غير إلزامي)' : 'Optional description (not required)')
+                : 'Inspector Observations & Context *'}
             </label>
             <textarea
               {...register('summary_notes')}

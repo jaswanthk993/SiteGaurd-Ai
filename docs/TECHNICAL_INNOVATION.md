@@ -14,4 +14,5 @@ Most construction AI prototypes stop at object detection or ungrounded LLM chat.
 
 ## 3. Implemented vs. Planned Capabilities
 - **Implemented Today:** Full-stack FastAPI + React/TS platform, 21-table SQLAlchemy schema, 5-role RBAC, local OpenCV quality & verification comparison engine, optional ONNX PPE adapter + separate annotated preview rendering, 6-agent orchestration engine, 5 ReportLab PDF report types, English/Arabic RTL UI with Worker-Friendly Reporting Mode, and reproducible evaluation scripts.
-- **Planned Extensions:** Production deployment with an Apache-2.0 fine-tuned RT-DETRv2 PPE ONNX model, PostgreSQL production cutover, optional voice-to-text worker intake, and field pilot validation across active UAE construction sites.
+- **Planned Extensions (Not Yet Implemented):** Production deployment with an Apache-2.0 fine-tuned RT-DETRv2 PPE ONNX model, PostgreSQL production cutover, optional voice-to-text worker intake, and field pilot validation across active UAE construction sites.
+

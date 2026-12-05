@@ -127,6 +127,7 @@ def get_dashboard_analytics(
             round((confirmed_with_deadline / len(confirmed_hazards) * 100), 1) if confirmed_hazards else 0.0
         ),
         "overdue_corrective_actions_count": len(overdue_actions),
+        "overdue_action_rate_pct": round((len(overdue_actions) / len(open_actions) * 100), 1) if open_actions else 0.0,
         "verified_closure_rate_pct": round((len(verified_closures) / len(actions) * 100), 1) if actions else 0.0,
         "repeat_hazard_frequency_pct": round((len(repeat_hazards) / len(hazards) * 100), 1) if hazards else 0.0,
         "median_time_to_action_hours": round(median(action_hours), 2) if action_hours else None,
@@ -206,6 +207,38 @@ def get_dashboard_analytics(
             }
             for x in executions
         ],
+    }
+
+
+@router.get("/agents/metrics")
+def get_agent_metrics(
+    _current: AuthenticatedUser = Depends(require_permission("agent:read")),
+    db: Session = Depends(get_db),
+):
+    execs = db.query(AgentExecution).all()
+    tools = db.query(AgentToolInvocation).all()
+    successful_execs = sum(1 for x in execs if x.status in ("completed", "awaiting_human_approval"))
+    failed_execs = sum(1 for x in execs if x.status == "failed")
+    durations = [
+        int((x.completed_at - x.started_at).total_seconds() * 1000)
+        for x in execs
+        if x.started_at and x.completed_at
+    ]
+    successful_tools = sum(1 for t in tools if t.status == "allowed_success")
+    denied_tools = sum(1 for t in tools if t.status == "denied_unauthorized")
+    validation_errors = sum(1 for t in tools if t.status == "validation_error")
+
+    return {
+        "total_executions": len(execs),
+        "successful_executions": successful_execs,
+        "failed_executions": failed_execs,
+        "execution_success_rate_pct": round((successful_execs / len(execs) * 100), 1) if execs else 0.0,
+        "mean_duration_ms": round(sum(durations) / len(durations), 1) if durations else None,
+        "total_retries": sum(x.retry_count for x in execs),
+        "total_tool_invocations": len(tools),
+        "tool_success_rate_pct": round((successful_tools / len(tools) * 100), 1) if tools else 0.0,
+        "unauthorized_tool_blocks": denied_tools,
+        "validation_errors": validation_errors,
     }
 
 

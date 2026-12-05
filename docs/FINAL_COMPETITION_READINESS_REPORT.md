@@ -29,16 +29,17 @@
    - Added `docs/FINAL_TECHNICAL_AUDIT.md`, `docs/COMPETITION_UPGRADE_PLAN.md`, `docs/COMPUTER_VISION_MODEL_RESEARCH.md`, `docs/TECHNICAL_INNOVATION.md`, `docs/COMPETITION_PRESENTATION.md`, and `docs/THREE_MINUTE_DEMO.md`.
 
 ## 3. Observed Test & Evaluation Results
-- **Backend Pytest (`backend/tests/`):** **11 / 11 passed** (`19.32s`, covering all 20 acceptance tests, multi-agent resilience, tool governance, upload security, CV quality/manifest/preview guards, and hazard-specific verification).
-- **Frontend Build & Vitest:** `tsc -b && vite build` passed (`8.85s`, zero chunks >500 kB); `vitest run` **4 / 4 passed**.
+- **Backend Pytest (`backend/tests/`):** **11 / 11 passed** (covering all 20 acceptance tests, multi-agent resilience, tool governance, upload security, CV quality/manifest/preview guards, and hazard-specific verification).
+- **Frontend Build & Vitest:** `tsc -b && vite build` passed (zero chunks >500 kB); `vitest run` **4 / 4 passed**.
 - **Evaluation Benchmark (`evaluation/run_evaluation.py`):**
-  - OpenCV Multi-Condition Quality Gate (n=9): Precision `1.0`, Recall `1.0`, F1 `1.0` (`26.18 ms/image`).
+  - OpenCV Multi-Condition Quality Gate (n=9): Precision `1.0`, Recall `1.0`, F1 `1.0`.
+  - Local CPU ONNX PPE Inference (`construction-ppe-safety-yolov8n-onnx` installed via `scripts/install_ppe_model.py`): `weights_installed: true`, `onnxruntime_cpu` mean latency `134.95 ms/image` (field photorealistic Precision/Recall/F1 not claimed from synthetic drawings).
   - Deterministic Risk Engine: `10 / 10` (`100%`).
   - Hazard-Specific Verification Decision Engine: `8 / 8` (`100%`).
-  - Tool Governance: Unauthorized agent tool calls blocked (`True`).
+  - Tool Governance & Historical Analysis: Unauthorized tool calls blocked (`True`), `analyze_repeat_hazard_history` & `GET /api/v1/agents/metrics` operational.
 
 ## 4. Remaining Limitations & Known Gaps
-1. **PPE Object-Detection Weights Not Bundled:** No ONNX PPE model file (`models/ppe_detector.onnx`) is shipped due to model/dataset redistribution boundaries; automated pixel-level PPE bounding-box accuracy is therefore **not evaluated** (`ppe_object_detection_evaluated: false`) and defaults to the honest observation fallback until weights are installed.
+1. **Opt-In ONNX PPE Weights & Field Dataset:** `scripts/install_ppe_model.py` installs `construction-ppe-safety-yolov8n-onnx` (`CC-BY-4.0`, 10 PPE classes, `12.2 MB`) locally into `models/`, while `models/*.onnx` stays excluded from Git so runtime downloads never occur automatically. Photorealistic labeled UAE site images are not bundled in Git, so field PPE precision/recall remains unmeasured until pilot validation.
 2. **Synthetic Data vs. Field Pilot:** All seeded project records and evaluation pairs are synthetic; no real-world construction site injury-reduction outcomes are claimed prior to a field pilot.
 3. **Playwright Browser E2E:** End-to-end tests were executed via FastAPI `TestClient` + live Uvicorn HTTP probing and Vitest `jsdom`; headless browser Playwright automation was not installed in the offline sandbox.
 
@@ -52,3 +53,4 @@ cd "c:\Users\siriu\Downloads\SiteGaurd AI\backend"
 cd "c:\Users\siriu\Downloads\SiteGaurd AI"
 npm --prefix frontend run dev
 ```
+

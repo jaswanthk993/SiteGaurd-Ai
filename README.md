@@ -133,7 +133,7 @@ VisionPipeline
  └── EvidenceProvenanceService → SHA-256 hashing & separate annotated previews (storage/previews/)
 ```
 
-- **Strict Anti-Fabrication Policy:** Standard COCO weights (`person`) are rejected by `PPEObjectDetector` manifest checks. When verified ONNX PPE weights (`models/ppe_detector.onnx` + `models/ppe_manifest.json`) are not installed, `model_confidence` and `bounding_box` remain `null`, and no synthetic bounding boxes are drawn. See [Computer Vision Model Research](docs/COMPUTER_VISION_MODEL_RESEARCH.md) and [models/README.md](models/README.md).
+- **Honest Modular Computer Vision:** Real OpenCV/Pillow image quality telemetry, opt-in local CPU ONNX PPE detector (`scripts/install_ppe_model.py` → `construction-ppe-safety-yolov8n-onnx`, 10 classes via `onnxruntime`), and automatic observation fallback when weights are absent.
 
 ### 3. Hazard-Specific Verification Architecture (`backend/app/verification/comparator.py`)
 
@@ -186,8 +186,8 @@ All figures below were measured directly in the workspace (zero fabricated metri
   - `tsc -b && vite build` passed cleanly (split chunks under 500 kB).
   - `vitest run`: **4 / 4 passed** (`LoginPage`, `InspectionCreatePage` Worker Mode & validation, `VerificationCenterPage`, `ReportsPage`).
 - **Reproducible Evaluation Benchmark ([evaluation/run_evaluation.py](evaluation/run_evaluation.py) → [EVALUATION_REPORT.md](docs/EVALUATION_REPORT.md)):**
-  - OpenCV Multi-Condition Quality Gate (`n=9` synthetic conditions): Precision `1.0`, Recall `1.0`, F1 `1.0` (`26.18 ms/image`).
-  - PPE Object-Detection Precision/Recall: **Not evaluated** (`ppe_object_detection_evaluated: false` because optional ONNX PPE weights are not bundled).
+  - OpenCV Multi-Condition Quality Gate (`n=9` synthetic conditions): Precision `1.0`, Recall `1.0`, F1 `1.0`.
+  - Local CPU ONNX PPE Inference (`construction-ppe-safety-yolov8n-onnx` via `onnxruntime` CPU): `weights_installed: true`, mean latency `134.95 ms/image` across `n=9` samples (photorealistic field Precision/Recall/F1 is not claimed from synthetic drawings).
   - Deterministic Risk Engine: `10 / 10` (`100%`).
   - Hazard-Specific Verification Decision Engine: `8 / 8` (`100%` across `VERIFIED`, `REJECTED`, `INCONCLUSIVE`).
   - Agent Tool Governance: `21` persisted executions in seeded DB, `0` failed, unauthorized tool call blocked (`true`).

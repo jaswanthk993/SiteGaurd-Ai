@@ -484,8 +484,17 @@ class VisionPipeline:
 
         if detections and self.detector.manifest is not None:
             mappings: Dict[str, str] = dict(self.detector.manifest.get("hazard_mappings", {}))
-            primary = detections[0]
+            # Prioritize safety violation classes (e.g., NO-Hardhat, NO-Safety Vest) over neutral/compliant detections
+            violation_dets = [
+                d for d in detections if d.label.lower().startswith("no-") or "missing" in d.label.lower()
+            ]
+            primary = violation_dets[0] if violation_dets else detections[0]
             hazard_cat = mappings.get(primary.label.lower(), "ppe_compliance")
+            if not violation_dets and observation_text.strip():
+                obs_cat, _ = self.observation_processor.infer(observation_text, inspection_type)
+                if obs_cat != "ppe_compliance":
+                    hazard_cat = obs_cat
+
             if evidence_id and image_path:
                 self.provenance_service.render_annotated_preview(
                     source_path=image_path, evidence_id=evidence_id, detections=detections
@@ -496,14 +505,24 @@ class VisionPipeline:
                 observation_text=observation_text,
                 detections=detections,
             )
+            class_counts: Dict[str, int] = {}
+            for d in detections:
+                class_counts[d.label] = class_counts.get(d.label, 0) + 1
+            counts_summary = ", ".join(f"{k}: {v}" for k, v in class_counts.items())
+
             return VisionFindingCandidate(
                 hazard_category=hazard_cat,
-                title=f"Potential {hazard_cat.replace('_', ' ')} ({primary.label})",
-                observation_description=(
-                    f"Local ONNX PPE model ({self.detector.runtime_backend}) detected {len(detections)} object(s); "
-                    f"primary='{primary.label}' (confidence {primary.confidence:.2f}). {observation_text}".strip()
+                title=(
+                    f"Potential {hazard_cat.replace('_', ' ')} ({primary.label})"
+                    if violation_dets
+                    else f"PPE Scene Analysis ({counts_summary})"
                 ),
-                finding_stage="potential_concern",
+                observation_description=(
+                    f"Local ONNX PPE model ({self.detector.runtime_backend}) detected {len(detections)} object(s) "
+                    f"[{counts_summary}]; primary='{primary.label}' (confidence {primary.confidence:.2f}). "
+                    f"{observation_text}".strip()
+                ),
+                finding_stage="potential_concern" if violation_dets else "detected_object",
                 model_name=str(self.detector.manifest.get("model_name", "custom-ppe-onnx")),
                 model_version=str(self.detector.manifest.get("model_version", "1.0.0")),
                 model_confidence=primary.confidence,

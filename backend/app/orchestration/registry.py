@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from app.agents.schemas import (
     AnalyzeEvidenceVisionInput,
     AnalyzeEvidenceVisionOutput,
+    AnalyzeRepeatHazardInput,
+    AnalyzeRepeatHazardOutput,
     CompareEvidenceInput,
     CompareEvidenceOutput,
     ComputeDeterministicRiskInput,
@@ -224,15 +226,34 @@ def _tool_propose_corrective_action(db: Session, payload: ProposeCorrectiveActio
             status=existing.status,
         )
 
+    history = _tool_analyze_repeat_hazard_history(
+        db,
+        AnalyzeRepeatHazardInput(
+            site_id=hazard.site_id,
+            zone_id=hazard.zone_id,
+            category=hazard.category,
+            exclude_hazard_id=hazard.id,
+        ),
+    )
+
     ra = hazard.risk_assessment
     priority = ra.severity_level if ra else "high"
     sla_hours = int(ra.factors_json.get("sla_hours", 24)) if ra else 24
+    if history.recurrence_pattern in ("zone_recurring", "site_wide_chronic") and priority in ("low", "moderate"):
+        priority = "high"
+        sla_hours = min(sla_hours, 24)
     due = datetime.now(timezone.utc) + timedelta(hours=sla_hours)
 
+    systemic_note = (
+        f" Historical Alert ({history.recurrence_pattern.replace('_', ' ')}): {history.historical_summary} "
+        "Include root-cause check & crew toolbox talk."
+        if history.total_prior_occurrences >= 1
+        else ""
+    )
     action_desc = payload.custom_description or (
         f"Corrective remediation for {hazard.category.replace('_', ' ')}: "
         f"Provide compliant PPE/controls in the affected zone, brief site crew, and capture clear photographic proof. "
-        f"Recommended measure: {ra.recommended_response if ra else 'Immediate supervisor intervention.'}"
+        f"Recommended measure: {ra.recommended_response if ra else 'Immediate supervisor intervention.'}{systemic_note}"
     )
 
     code = f"CA-{uuid.uuid4().hex[:6].upper()}"
@@ -259,6 +280,17 @@ def _tool_propose_corrective_action(db: Session, payload: ProposeCorrectiveActio
     )
     db.add(action)
     db.flush()
+
+    if history.total_prior_occurrences >= 1:
+        db.add(
+            FollowUpEvent(
+                action_id=action.id,
+                event_type="repeat_warning",
+                message=f"CorrectiveActionAgent historical analysis: {history.historical_summary}",
+                triggered_by="agent",
+            )
+        )
+        db.flush()
 
     record_audit_event(
         db,
@@ -372,6 +404,52 @@ def _tool_record_followup(db: Session, payload: RecordFollowUpInput) -> RecordFo
     return RecordFollowUpOutput(follow_up_id=ev.id)
 
 
+def _tool_analyze_repeat_hazard_history(db: Session, payload: AnalyzeRepeatHazardInput) -> AnalyzeRepeatHazardOutput:
+    q = db.query(Hazard).filter(
+        Hazard.site_id == payload.site_id,
+        Hazard.category == payload.category,
+        Hazard.review_status != "rejected",
+    )
+    if payload.exclude_hazard_id:
+        q = q.filter(Hazard.id != payload.exclude_hazard_id)
+    prior_hazards = q.all()
+
+    zone_occ = sum(1 for h in prior_hazards if payload.zone_id and h.zone_id == payload.zone_id)
+    confirmed_cnt = sum(1 for h in prior_hazards if h.review_status == "confirmed")
+    prior_ids = [h.id for h in prior_hazards]
+    unresolved_cnt = (
+        db.query(CorrectiveAction)
+        .filter(CorrectiveAction.hazard_id.in_(prior_ids), CorrectiveAction.status != "closed_verified")
+        .count()
+        if prior_ids
+        else 0
+    )
+
+    if zone_occ >= 2:
+        pattern = "zone_recurring"
+    elif len(prior_hazards) >= 2:
+        pattern = "site_wide_chronic"
+    else:
+        pattern = "isolated"
+
+    if not prior_hazards:
+        summary = f"No prior non-rejected '{payload.category}' hazards recorded at this site."
+    else:
+        summary = (
+            f"Found {len(prior_hazards)} prior '{payload.category}' occurrence(s) at this site "
+            f"({zone_occ} in same zone, {confirmed_cnt} confirmed, {unresolved_cnt} with unresolved actions)."
+        )
+
+    return AnalyzeRepeatHazardOutput(
+        total_prior_occurrences=len(prior_hazards),
+        zone_occurrences=zone_occ,
+        prior_confirmed_count=confirmed_cnt,
+        unresolved_actions_count=unresolved_cnt,
+        recurrence_pattern=pattern,
+        historical_summary=summary,
+    )
+
+
 def build_tool_registry() -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(
@@ -447,6 +525,16 @@ def build_tool_registry() -> ToolRegistry:
             input_schema=RecordFollowUpInput,
             output_schema=RecordFollowUpOutput,
             handler=_tool_record_followup,
+        )
+    )
+    registry.register(
+        RegisteredTool(
+            name="analyze_repeat_hazard_history",
+            description="Analyze historical site/zone repeat occurrences and unresolved actions for a hazard category.",
+            allowed_agents={"HazardIntelligenceAgent", "CorrectiveActionAgent"},
+            input_schema=AnalyzeRepeatHazardInput,
+            output_schema=AnalyzeRepeatHazardOutput,
+            handler=_tool_analyze_repeat_hazard_history,
         )
     )
     return registry

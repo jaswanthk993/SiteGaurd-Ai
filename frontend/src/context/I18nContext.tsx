@@ -35,6 +35,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     save_draft: 'Save as Draft',
     err_site_required: 'Construction site is required',
     err_notes_short: 'Please enter a brief observation or description (min 5 chars)',
+    si_overdue: 'Overdue Rate & Count',
   },
   ar: {
     brand: 'سايت جارد AI',
@@ -69,6 +70,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     save_draft: 'حفظ كمسودة',
     err_site_required: 'يجب اختيار موقع البناء',
     err_notes_short: 'يرجى كتابة وصف موجز للملاحظة (٥ أحرف على الأقل)',
+    si_overdue: 'نسبة وعدد الإجراءات المتأخرة',
   },
 };
 

@@ -201,6 +201,21 @@ class AgentOrchestrator:
                             "inspection_type": insp.inspection_type,
                         },
                     )
+                    hist = self.registry.invoke(
+                        db,
+                        execution_id=ex.id,
+                        agent_name="HazardIntelligenceAgent",
+                        tool_name="analyze_repeat_hazard_history",
+                        raw_input={
+                            "site_id": insp.site_id,
+                            "zone_id": insp.zone_id,
+                            "category": vis.hazard_category,
+                        },
+                    )
+                    uncertainty_merged = {
+                        **vis.uncertainty_info,
+                        "historical_context": hist.model_dump(mode="json"),
+                    }
                     created = self.registry.invoke(
                         db,
                         execution_id=ex.id,
@@ -220,7 +235,7 @@ class AgentOrchestrator:
                             "model_confidence": vis.model_confidence,
                             "bounding_box": vis.bounding_box,
                             "image_quality": vis.image_quality,
-                            "uncertainty_info": vis.uncertainty_info,
+                            "uncertainty_info": uncertainty_merged,
                             "is_synthetic_demo": insp.is_synthetic_demo,
                         },
                     )

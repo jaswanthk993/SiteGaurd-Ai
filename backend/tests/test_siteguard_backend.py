@@ -174,10 +174,13 @@ def test_end_to_end_closed_loop_workflow(client: TestClient):
     assert len(orch["hazards_created"]) == 1
     hazard_id = orch["hazards_created"][0]
 
-    # Verify honest CV behavior (no fabricated confidence when ONNX weights absent)
+    # Verify honest CV behavior (either genuine ONNX confidence or None when fallback is used)
     hz_detail = client.get(f"/api/v1/hazards/{hazard_id}", headers=rev_h).json()["hazard"]
-    assert hz_detail["finding_stage"] == "potential_concern"
-    assert hz_detail["model_confidence"] is None
+    assert hz_detail["finding_stage"] in ("potential_concern", "detected_object")
+    if hz_detail["detection_model_name"] == "quality-and-human-observation-fallback":
+        assert hz_detail["model_confidence"] is None
+    else:
+        assert 0.0 < float(hz_detail["model_confidence"]) <= 1.0
     assert hz_detail["risk_assessment"]["severity_level"] in ("high", "critical")
 
     # 4. Human Review confirms hazard -> CorrectiveActionAgent proposes action

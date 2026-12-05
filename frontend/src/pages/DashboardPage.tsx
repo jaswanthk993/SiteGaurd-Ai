@@ -31,6 +31,7 @@ interface DashboardResponse {
     hazard_to_owner_assignment_rate_pct: number;
     confirmed_hazards_with_deadlines_pct: number;
     overdue_corrective_actions_count: number;
+    overdue_action_rate_pct?: number;
     verified_closure_rate_pct: number;
     repeat_hazard_frequency_pct: number;
     median_time_to_action_hours: number | null;
@@ -164,8 +165,11 @@ export const DashboardPage: React.FC = () => {
               <div className="text-lg font-bold text-navy-900 mt-1">{data.societal_impact_indicators.confirmed_hazards_with_deadlines_pct}%</div>
             </div>
             <div className="p-2.5 rounded bg-slate-50 border">
-              <div className="text-slate-500">Overdue Visibility</div>
-              <div className="text-lg font-bold text-red-700 mt-1">{data.societal_impact_indicators.overdue_corrective_actions_count}</div>
+              <div className="text-slate-500">{t('si_overdue')}</div>
+              <div className="text-lg font-bold text-red-700 mt-1">
+                {data.societal_impact_indicators.overdue_corrective_actions_count}
+                {data.societal_impact_indicators.overdue_action_rate_pct !== undefined ? ` (${data.societal_impact_indicators.overdue_action_rate_pct}%)` : ''}
+              </div>
             </div>
             <div className="p-2.5 rounded bg-slate-50 border">
               <div className="text-slate-500">Verified Closure Rate</div>

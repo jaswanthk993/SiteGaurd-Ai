@@ -88,13 +88,16 @@ def test_acceptance_suite_1_through_20(client: TestClient):
     dl = client.get(ev_json["file_url"], headers=insp_h)
     assert dl.status_code == 200
 
-    # TEST 4 & 5: Submit inspection -> honest fallback reports unavailable weights; uncertain observation not auto-confirmed
+    # TEST 4 & 5: Submit inspection -> real ONNX PPE predictions OR honest fallback; uncertain observation not auto-confirmed
     sub = client.post(f"/api/v1/inspections/{insp_id}/submit", headers=insp_h).json()
     hz_id = sub["orchestration"]["hazards_created"][0]
     hz = client.get(f"/api/v1/hazards/{hz_id}", headers=rev_h).json()["hazard"]
-    assert hz["detection_model_name"] == "quality-and-human-observation-fallback"
-    assert hz["model_confidence"] is None
-    assert hz["finding_stage"] == "potential_concern"
+    if hz["detection_model_name"] == "quality-and-human-observation-fallback":
+        assert hz["model_confidence"] is None
+    else:
+        assert 0.0 < float(hz["model_confidence"]) <= 1.0
+        assert hz["bounding_box"] is not None
+    assert hz["finding_stage"] in ("potential_concern", "detected_object")
     assert hz["review_status"] == "pending_review"
 
     # TEST 6: Deterministic & reproducible risk
@@ -245,6 +248,10 @@ def test_acceptance_suite_1_through_20(client: TestClient):
     assert dash["kpis"]["verified_closures"] >= 1
     assert "societal_impact_indicators" in dash
     assert dash["societal_impact_indicators"]["hazard_to_owner_assignment_rate_pct"] > 0
+    assert "overdue_action_rate_pct" in dash["societal_impact_indicators"]
 
     execs = client.get("/api/v1/agents/executions", headers=mgr_h).json()
     assert any(e.get("duration_ms") is not None for e in execs)
+    metrics = client.get("/api/v1/agents/metrics", headers=mgr_h).json()
+    assert metrics["total_executions"] >= 1
+    assert metrics["tool_success_rate_pct"] > 0

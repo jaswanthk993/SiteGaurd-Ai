@@ -135,11 +135,12 @@ export const Modal: React.FC<{
 
 export const AuthImage: React.FC<{
   evidenceId: string | null | undefined;
+  filePathOverride?: string | null;
   mimeType?: string;
   alt: string;
   className?: string;
   boundingBox?: { x?: number; y?: number; width?: number; height?: number; label?: string } | null;
-}> = ({ evidenceId, mimeType = 'image/png', alt, className = 'w-full h-56 object-contain bg-slate-100 rounded border' }) => {
+}> = ({ evidenceId, filePathOverride, mimeType = 'image/png', alt, className = 'w-full h-56 object-contain bg-slate-100 rounded border' }) => {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [err, setErr] = useState(false);
 
@@ -147,7 +148,7 @@ export const AuthImage: React.FC<{
     if (!evidenceId || !mimeType.startsWith('image/')) return;
     let active = true;
     let created: string | null = null;
-    fetchAuthorizedBlob(`/evidence/${evidenceId}/file`)
+    fetchAuthorizedBlob(filePathOverride || `/evidence/${evidenceId}/file`)
       .then((blob) => {
         if (!active) return;
         created = URL.createObjectURL(blob);
@@ -160,7 +161,7 @@ export const AuthImage: React.FC<{
       active = false;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [evidenceId, mimeType]);
+  }, [evidenceId, filePathOverride, mimeType]);
 
   if (!evidenceId) {
     return (

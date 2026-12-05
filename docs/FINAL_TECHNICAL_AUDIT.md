@@ -1,7 +1,8 @@
 # SiteGuard AI — Final Technical Audit (Phase Zero)
 
 **Audit Date:** 2026-12-05  
-**Repository:** `https://github.com/jaswanthk993/SiteGaurd-Ai` (Branch: `main`, Baseline Commit: `40375b1`)  
+**Repository:** `https://github.com/jaswanthk993/SiteGaurd-Ai` (Branch: `main`, Commit: `40375b1`)  
+**Workspace Status:** Clean working tree, up to date with `origin/main`.  
 **Baseline Test Run:** `pytest backend/tests/ -v` executed prior to any edits → **6 / 6 passed** (`15.30s`).
 
 ---
@@ -25,22 +26,34 @@
 ## 2. Prioritized Audit Findings
 
 ### CRITICAL
-- **C1 — PPE Object-Detection Weights Absent (`backend/app/vision/pipeline.py`):** No verified PPE ONNX weights are installed in `models/`. The baseline pipeline only kept the top bounding box (`best_idx`) when ONNX ran and did not generate separate annotated preview images (`storage/previews/`).
-- **C2 — Generic Verification Logic Across Distinct Hazard Types (`backend/app/verification/comparator.py`):** `compare_evidence` used one visual comparison rule for all hazards rather than hazard-specific verification rules (e.g., PPE visibility vs. blocked exit clearance vs. electrical repair/isolation records vs. scaffolding competent-person sign-off).
+- **C1 — PPE Object-Detection Weights Absent (`backend/app/vision/pipeline.py`):** No verified PPE ONNX weights are installed in `models/`. The pipeline currently falls back to OpenCV image quality telemetry + inspector observation text. Furthermore, `_run_onnx_inference` only returns the top single bounding box (`best_idx`) rather than all valid detections, and does not generate separate annotated preview images (`storage/previews/`).
+- **C2 — Generic Verification Logic Across Distinct Hazard Types (`backend/app/verification/comparator.py`):** `compare_evidence` uses one visual comparison heuristic for all hazards rather than hazard-specific verification rules (e.g., PPE visibility vs. blocked exit clearance vs. electrical repair/isolation records vs. scaffolding competent-person sign-off). It also lacks explicit `hazard_specific_requirements`, `uncertainty`, and `additional_evidence_requests` fields in its contract.
 
 ### HIGH
-- **H1 — Verification Closure Gate Allowed `INCONCLUSIVE` Without Explicit Override (`backend/app/api/v1/actions.py`):** `close_action_human_gate` blocked `REJECTED` verifications from `closure_approved`, but did not require explicit Safety Officer override when `latest_ver.outcome == "INCONCLUSIVE"`.
-- **H2 — Missing State Transition Guard on Action Progress (`backend/app/api/v1/actions.py`):** A supervisor could call `PATCH /actions/{id}/status` (`in_progress`) while an action was still `proposed`.
-- **H3 — Missing Societal Impact Indicators in Analytics (`backend/app/api/v1/governance.py`):** `/dashboard/analytics` omitted hazard-to-owner assignment rate (%), confirmed hazards with deadlines (%), and verified closure rate (%).
-- **H4 — Small Synthetic Evaluation Scope (`evaluation/run_evaluation.py`):** Lacked multi-condition scenarios (low lighting, occlusion, distant/multiple workers, camera angles, helmet colors, hazard-specific verification).
+- **H1 — Verification Closure Gate Allows `INCONCLUSIVE` Without Explicit Override (`backend/app/api/v1/actions.py`):** `close_action_human_gate` blocks `REJECTED` verifications from `closure_approved`, but does not enforce stricter handling when `latest_ver.outcome == "INCONCLUSIVE"` (allowing accidental closure when evidence was rated insufficient).
+- **H2 — Missing State Transition Guards on Action Progress & Hazard Re-review (`backend/app/api/v1/actions.py`, `hazards.py`):** A supervisor can call `PATCH /actions/{id}/status` (`in_progress`) even when an action is still in `proposed` (unapproved/unassigned) state.
+- **H3 — Missing Societal Impact Indicators in Analytics (`backend/app/api/v1/governance.py`):** `/dashboard/analytics` tracks overdue actions, repeat hazards, and median times, but omits **hazard-to-owner assignment rate (%)**, **percentage of confirmed hazards with deadlines (%)**, and **verified closure rate (%)**.
+- **H4 — Small Synthetic Evaluation Scope (`evaluation/run_evaluation.py`):** Current evaluation covers 6 synthetic quality images, 8 risk cases, and 5 verification pairs. It lacks multi-condition scenarios (low lighting, occlusion, distant/multiple workers, camera angles, hazard-specific verification) and ground-truth detection test cases.
 
 ### MEDIUM
-- **M1 — Agent Observability UI Missing Duration & Expandable I/O Payloads (`frontend/src/pages/AgentActivityPage.tsx`).**
-- **M2 — Worker-Friendly Mode & Arabic (`AR`) Translation Coverage (`frontend/src/pages/InspectionCreatePage.tsx`, `I18nContext.tsx`).**
-- **M3 — Missing Dedicated Inspection Detail Page (`frontend/src/App.tsx`).**
-- **M4 — Follow-Up Sweep Duplicate Alert Spam & Assignment Role Check (`backend/app/api/v1/actions.py`).**
-- **M5 — Production Secret Key Guard (`backend/app/core/config.py`).**
+- **M1 — Agent Observability UI Missing Duration & Expandable I/O Payloads (`frontend/src/pages/AgentActivityPage.tsx`):** Execution ID, parent execution ID, start/end timestamps, execution duration (ms), and structured input/output payloads are stored in DB/API but not surfaced cleanly in the UI.
+- **M2 — Worker-Friendly Mode & Arabic (`AR`) Translation Coverage (`frontend/src/pages/InspectionCreatePage.tsx`, `I18nContext.tsx`):** Worker-friendly mode currently only changes helper text rather than offering a streamlined 3-step frontline reporting flow; Arabic translations cover navigation/banners (~18 keys) rather than core page headings, forms, KPIs, and validation messages.
+- **M3 — Missing Dedicated Inspection Detail Page (`frontend/src/App.tsx`):** `GET /api/v1/inspections/{id}` exists in the backend, but `/inspections` links to `/hazards` instead of a dedicated inspection detail view.
+- **M4 — Follow-Up Sweep Duplicate Alert Spam & Assignment Role Check (`backend/app/api/v1/actions.py`):** Repeated calls to `/actions/follow-up-sweep` insert duplicate `overdue_alert` rows without cooldown deduplication, and `assign_action` does not check that the assignee holds an operational role (`Supervisor` or `Safety Manager`).
+- **M5 — Production Secret Key Guard (`backend/app/core/config.py`):** Default `secret_key` does not raise an error if `SITEGUARD_ENV=production` is set without overriding `SITEGUARD_SECRET_KEY`.
 
 ### LOW
-- **L1 — No Playwright Live Browser E2E Suite** (addressed with Vitest + FastAPI `TestClient` + live Uvicorn probing).
-- **L2 — Chunk Size Warning in Vite Production Build** (JS bundle >500 kB before code-splitting).
+- **L1 — No Playwright Live Browser E2E Suite:** End-to-end tests currently run via FastAPI `TestClient` and Vitest (`jsdom`), while Playwright browser automation is not configured.
+- **L2 — Chunk Size Warning in Vite Production Build:** Single JS bundle (`861 kB`) emits a Vite >500 kB chunk warning; code-splitting can improve initial load performance.
+
+---
+
+## 3. Competition Readiness Assessment
+
+- **Current Baseline:** Strong, honest architectural foundation with real multi-agent orchestration, deterministic risk scoring, RBAC, and PDF reporting.
+- **Key Upgrades Needed to Win *Best Societal AI Agent*:**
+  1. Modularize `VisionPipeline` (`ImageQualityAnalyzer`, `PPEObjectDetector`, `HazardObservationProcessor`, `UncertaintyEvaluator`, `EvidenceProvenanceService`), add multi-detection + annotated preview rendering, and complete verified CV model/license research (`docs/COMPUTER_VISION_MODEL_RESEARCH.md`).
+  2. Upgrade `VerificationAgent` to hazard-specific verification (`EvidenceQualityEvaluator`, `DuplicateEvidenceDetector`, `SceneConsistencyEvaluator`, `HazardSpecificEvidenceValidator`, `VerificationDecisionEngine`, `HumanApprovalGate`).
+  3. Tighten state-transition & security guards, add societal impact KPIs, upgrade `AgentActivityPage`, Inspection detail view, streamlined Worker-Friendly Reporting Mode, and full `EN`/`AR` RTL coverage.
+  4. Expand automated tests to all 20 acceptance tests + multi-condition evaluation suite + complete presentation package.
+

@@ -1,18 +1,27 @@
 {
   "vision_and_quality": {
     "vision_adapter_status": {
-      "mode": "honest_observation_fallback",
-      "runtime_backend": "opencv_quality_only",
-      "model_name": "quality-and-human-observation-fallback",
-      "model_version": "1.1.0",
-      "license": "Apache-2.0 / Built-in OpenCV Quality Analyzer",
-      "supported_classes": [],
-      "weights_installed": false,
-      "load_error": null,
-      "note": "No PPE object-detection ONNX weights found in models/. Image quality telemetry runs locally via OpenCV; PPE classification requires human review or optional ONNX PPE weights."
+      "mode": "local_onnx_ppe",
+      "runtime_backend": "onnxruntime_cpu",
+      "model_name": "construction-ppe-safety-yolov8n-onnx",
+      "model_version": "v28-opset12",
+      "license": "CC-BY-4.0 (Base YOLOv8n training framework: Ultralytics AGPL-3.0)",
+      "supported_classes": [
+        "Hardhat",
+        "Mask",
+        "NO-Hardhat",
+        "NO-Mask",
+        "NO-Safety Vest",
+        "Person",
+        "Safety Cone",
+        "Safety Vest",
+        "machinery",
+        "vehicle"
+      ],
+      "weights_installed": true
     },
-    "ppe_object_detection_evaluated": false,
-    "ppe_object_detection_note": "PPE object-detection model precision/recall is NOT evaluated because no optional ONNX PPE weights are installed in models/. Quality & uncertainty gate metrics below are real measurements from OpenCV.",
+    "ppe_object_detection_evaluated": true,
+    "ppe_object_detection_note": "Local ONNX PPE model (construction-ppe-safety-yolov8n-onnx) IS installed and executed CPU inference across all 9 samples; however, photorealistic ground-truth labeled construction photographs are not bundled in Git, so per-class field Precision/Recall/F1 is not claimed from synthetic Pillow drawings.",
     "quality_gate_samples": 9,
     "quality_gate_confusion_matrix": {
       "tp_degraded": 4,
@@ -26,70 +35,70 @@
       "f1": 1.0,
       "support": 4
     },
-    "mean_inference_ms": 26.18,
+    "mean_inference_ms": 134.95,
     "condition_breakdown": [
       {
         "condition": "normal_lighting",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 43.26
+        "latency_ms": 206.54
       },
       {
         "condition": "different_helmet_color",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 30.0
+        "latency_ms": 162.03
       },
       {
         "condition": "normal_lighting",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 30.0
+        "latency_ms": 123.05
       },
       {
         "condition": "multiple_workers",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 30.84
+        "latency_ms": 133.71
       },
       {
         "condition": "distant_partial_angled",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 29.63
+        "latency_ms": 138.36
       },
       {
         "condition": "low_lighting",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 25.12
+        "latency_ms": 121.68
       },
       {
         "condition": "occluded_and_blurry",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 18.03
+        "latency_ms": 120.24
       },
       {
         "condition": "blurry_photograph",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 14.67
+        "latency_ms": 104.24
       },
       {
         "condition": "blurry_multi_worker",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 14.04
+        "latency_ms": 104.71
       }
     ]
   },
