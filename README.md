@@ -147,6 +147,66 @@ VerificationAgent
  └── HumanApprovalGate               → Blocks autonomous closure; requires Safety Manager / Admin
 ```
 
+### 4. Multi-Agent Collaboration & Tool-Governed Workflows
+
+SiteGuard AI uses a central `AgentOrchestrator` (`backend/app/orchestration/engine.py`) and a permission-checked `ToolRegistry` (`backend/app/orchestration/registry.py`) so every agent executes real, validated backend operations rather than open-ended chat responses.
+
+#### Agent-to-Agent Handoff Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Inspector
+    participant Coord as CoordinatorAgent
+    participant Insp as InspectionAgent
+    participant Haz as HazardIntelligenceAgent
+    participant Risk as RiskAssessmentAgent
+    actor Reviewer
+    participant Act as CorrectiveActionAgent
+    actor Supervisor
+    participant Ver as VerificationAgent
+    actor Manager as Safety Manager
+
+    Inspector->>Coord: Submit inspection (idempotency_key)
+    Coord->>Insp: validate_inspection
+    Insp-->>Coord: InspectionAgentOutput (evidence & missing fields)
+    Coord->>Haz: analyze_inspection_evidence
+    Haz->>Haz: analyze_evidence_vision + analyze_repeat_hazard_history + create_hazard_record
+    Haz-->>Coord: HazardIntelligenceOutput (status: awaiting_human_approval)
+    Coord->>Risk: evaluate_hazard_risk
+    Risk->>Risk: compute_deterministic_risk (Python L x C x E x Controls)
+    Risk-->>Coord: RiskAssessmentAgentOutput
+    Coord-->>Reviewer: Notify potential hazard awaiting human review
+
+    Reviewer->>Act: Confirm finding -> trigger propose_corrective_action
+    Act->>Act: analyze_repeat_hazard_history + propose_corrective_action
+    Act-->>Manager: CorrectiveActionAgentOutput (status: awaiting_human_approval)
+    Manager->>Supervisor: Approve & assign corrective action with SLA deadline
+
+    Supervisor->>Ver: Upload corrective proof -> verify_corrective_evidence
+    Ver->>Ver: compare_before_after_evidence (Quality + Duplicate + Scene + Hazard Rules)
+    Ver-->>Manager: VerificationAgentOutput (VERIFIED / REJECTED / INCONCLUSIVE)
+    Manager->>Manager: HumanApprovalGate -> closure_approved & PDF audit export
+```
+
+#### Agent Responsibilities, Controlled Tools & Contracts
+
+| Agent | Trigger & Workflow Role | Allowed Tools (`ToolRegistry`) | Structured Output Contract | Governance & Recovery |
+|---|---|---|---|---|
+| **CoordinatorAgent** | Orchestrates inspection, proposal, and verification pipelines; manages parent-child `workflow_id` & transitions | `notify_roles`, `record_followup` | Workflow state JSON + child execution IDs | Enforces `idempotency_key`, halts at human gates (`awaiting_human_approval`), preserves partial records on failure |
+| **InspectionAgent** | Validates submitted inspections, checks missing observations/evidence, verifies PDF/DOCX text extracts | *(Read-only inspection validation)* | `InspectionAgentOutput` | Flags incomplete inspections without silently dropping observations |
+| **HazardIntelligenceAgent** | Runs `VisionPipeline`, queries historical repeat hazards, creates potential hazard records & notifies reviewers | `analyze_evidence_vision`, `analyze_repeat_hazard_history`, `create_hazard_record`, `notify_roles` | `HazardIntelligenceOutput` | Cannot auto-confirm findings; always stages as `potential_concern` with uncertainty disclosure |
+| **RiskAssessmentAgent** | Computes deterministic Python risk scores (`Likelihood × Consequence × Exposure × Controls`) from site rules | `compute_deterministic_risk` | `RiskAssessmentAgentOutput` | Zero LLM numerical scoring; matrix version & factors persisted for audit |
+| **CorrectiveActionAgent** | Converts confirmed hazards into owned, deadline-bound actions; escalates repeat patterns; runs overdue sweeps | `analyze_repeat_hazard_history`, `propose_corrective_action`, `record_followup`, `notify_roles` | `CorrectiveActionAgentOutput` | Requires human-confirmed hazard; deduplicates 6h overdue alerts; requires manager assignment |
+| **VerificationAgent** | Runs `VerificationDecisionEngine` on before/after evidence + hazard-specific rules (`VERIFIED` / `REJECTED` / `INCONCLUSIVE`) | `compare_before_after_evidence`, `notify_roles` | `VerificationAgentOutput` | Hard `HumanApprovalGate`: can never set `closed_verified` autonomously |
+| **ReportingService** | Generates auditable PDFs (`inspection`, `corrective_action`, `verification`, `site_summary`, `audit`) from DB state | *(Backend ReportLab service)* | Valid `%PDF-` binary stream | Records `pdf_report_generated` event in `audit_events` |
+
+#### Orchestration Reliability Guarantees
+- **Permission-Checked Tool Allowlists:** Any agent attempting to invoke a tool outside its `allowed_agents` set raises `ToolPermissionError` and logs a `denied_unauthorized` row in `agent_tool_invocations`.
+- **Pydantic I/O Validation:** Every tool input and output is validated against strict Pydantic schemas (`backend/app/agents/schemas.py`).
+- **Idempotency & Retries:** Duplicate workflow submissions reuse existing `completed` or `awaiting_human_approval` executions via `idempotency_key`; transient failures retry up to `max_retries` within `timeout_seconds`, and failed executions can be recovered via `POST /api/v1/agents/executions/{id}/retry` without duplicating hazards or actions.
+- **Full Observability:** [AgentActivityPage.tsx](frontend/src/pages/AgentActivityPage.tsx) and `GET /api/v1/agents/metrics` display execution IDs, parent execution IDs, durations (`duration_ms`), retry counts, tool call timings, and expandable Input/Output JSON payloads.
+
 ---
 
 ## Role-Based Access Control (RBAC)
