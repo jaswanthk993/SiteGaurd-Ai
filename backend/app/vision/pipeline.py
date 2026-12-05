@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
+import hashlib
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Dict, List, Optional
 import cv2
 import numpy as np
@@ -40,6 +42,26 @@ class ImageQualityReport:
 
 
 @dataclass
+class DetectionBox:
+    label: str
+    confidence: float
+    x: int
+    y: int
+    width: int
+    height: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "label": self.label,
+            "confidence": self.confidence,
+            "x": self.x,
+            "y": self.y,
+            "width": self.width,
+            "height": self.height,
+        }
+
+
+@dataclass
 class VisionFindingCandidate:
     hazard_category: str
     title: str
@@ -51,82 +73,106 @@ class VisionFindingCandidate:
     bounding_box: Optional[Dict[str, Any]]
     image_quality: Dict[str, Any]
     uncertainty_info: Dict[str, Any]
+    detections: List[Dict[str, Any]] = field(default_factory=list)
+    inference_time_ms: float = 0.0
 
 
-def analyze_image_quality(image_path: Path) -> ImageQualityReport:
-    """Compute real deterministic image quality metrics without modifying the original file."""
-    notes: List[str] = []
-    try:
-        with Image.open(image_path) as pil_img:
-            width, height = pil_img.size
-    except Exception:
-        return ImageQualityReport(
-            width_px=None,
-            height_px=None,
-            laplacian_variance=None,
-            mean_brightness=None,
-            contrast_stddev=None,
-            is_blurry=True,
-            is_low_light=False,
-            is_overexposed=False,
-            is_low_resolution=True,
-            quality_grade="unreadable",
-            notes=["File could not be decoded as a supported raster image."],
-        )
+class ImageQualityAnalyzer:
+    """Deterministic OpenCV + Pillow image quality evaluator."""
 
-    img = cv2.imread(str(image_path))
-    if img is None:
+    def analyze(self, image_path: Optional[Path]) -> ImageQualityReport:
+        if not image_path or not image_path.exists():
+            return ImageQualityReport(
+                width_px=None,
+                height_px=None,
+                laplacian_variance=None,
+                mean_brightness=None,
+                contrast_stddev=None,
+                is_blurry=False,
+                is_low_light=False,
+                is_overexposed=False,
+                is_low_resolution=False,
+                quality_grade="no_image",
+                notes=["No raster image provided; analysis grounded on structured inspector observation."],
+            )
+
+        notes: List[str] = []
+        try:
+            with Image.open(image_path) as pil_img:
+                width, height = pil_img.size
+        except Exception:
+            return ImageQualityReport(
+                width_px=None,
+                height_px=None,
+                laplacian_variance=None,
+                mean_brightness=None,
+                contrast_stddev=None,
+                is_blurry=True,
+                is_low_light=False,
+                is_overexposed=False,
+                is_low_resolution=True,
+                quality_grade="unreadable",
+                notes=["File could not be decoded as a supported raster image."],
+            )
+
+        img = cv2.imread(str(image_path))
+        if img is None:
+            return ImageQualityReport(
+                width_px=width,
+                height_px=height,
+                laplacian_variance=None,
+                mean_brightness=None,
+                contrast_stddev=None,
+                is_blurry=True,
+                is_low_light=False,
+                is_overexposed=False,
+                is_low_resolution=width < 400 or height < 300,
+                quality_grade="poor",
+                notes=["OpenCV could not decode image pixel matrix."],
+            )
+
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        lap_var = round(float(cv2.Laplacian(gray, cv2.CV_64F).var()), 2)
+        brightness = round(float(np.mean(gray)), 2)
+        contrast = round(float(np.std(gray)), 2)
+
+        is_blurry = lap_var < 60.0
+        is_low_light = brightness < 55.0
+        is_overexposed = brightness > 215.0
+        is_low_res = width < 400 or height < 300
+
+        if is_blurry:
+            notes.append(f"Motion/focus blur detected (Laplacian variance={lap_var} < 60).")
+        if is_low_light:
+            notes.append(f"Low illumination detected (mean luminance={brightness} < 55).")
+        if is_overexposed:
+            notes.append(f"Overexposure detected (mean luminance={brightness} > 215).")
+        if is_low_res:
+            notes.append(f"Low image resolution ({width}x{height}px); small PPE items may not be discernible.")
+
+        issues = sum([is_blurry, is_low_light, is_overexposed, is_low_res])
+        grade = "good" if issues == 0 else ("fair" if issues == 1 else "poor")
+        if not notes:
+            notes.append("Image resolution, sharpness, and lighting are adequate for visual inspection.")
+
         return ImageQualityReport(
             width_px=width,
             height_px=height,
-            laplacian_variance=None,
-            mean_brightness=None,
-            contrast_stddev=None,
-            is_blurry=True,
-            is_low_light=False,
-            is_overexposed=False,
-            is_low_resolution=width < 400 or height < 300,
-            quality_grade="poor",
-            notes=["OpenCV could not decode image pixel matrix."],
+            laplacian_variance=lap_var,
+            mean_brightness=brightness,
+            contrast_stddev=contrast,
+            is_blurry=is_blurry,
+            is_low_light=is_low_light,
+            is_overexposed=is_overexposed,
+            is_low_resolution=is_low_res,
+            quality_grade=grade,
+            notes=notes,
         )
 
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    lap_var = round(float(cv2.Laplacian(gray, cv2.CV_64F).var()), 2)
-    brightness = round(float(np.mean(gray)), 2)
-    contrast = round(float(np.std(gray)), 2)
 
-    is_blurry = lap_var < 60.0
-    is_low_light = brightness < 55.0
-    is_overexposed = brightness > 215.0
-    is_low_res = width < 400 or height < 300
-
-    if is_blurry:
-        notes.append(f"Motion/focus blur detected (Laplacian variance={lap_var} < 60).")
-    if is_low_light:
-        notes.append(f"Low illumination detected (mean luminance={brightness} < 55).")
-    if is_overexposed:
-        notes.append(f"Overexposure detected (mean luminance={brightness} > 215).")
-    if is_low_res:
-        notes.append(f"Low image resolution ({width}x{height}px); small PPE items may not be discernible.")
-
-    issues = sum([is_blurry, is_low_light, is_overexposed, is_low_res])
-    grade = "good" if issues == 0 else ("fair" if issues == 1 else "poor")
-    if not notes:
-        notes.append("Image resolution, sharpness, and lighting are adequate for visual inspection.")
-
-    return ImageQualityReport(
-        width_px=width,
-        height_px=height,
-        laplacian_variance=lap_var,
-        mean_brightness=brightness,
-        contrast_stddev=contrast,
-        is_blurry=is_blurry,
-        is_low_light=is_low_light,
-        is_overexposed=is_overexposed,
-        is_low_resolution=is_low_res,
-        quality_grade=grade,
-        notes=notes,
-    )
+def analyze_image_quality(image_path: Path) -> ImageQualityReport:
+    """Backward-compatible wrapper around ImageQualityAnalyzer."""
+    return ImageQualityAnalyzer().analyze(image_path)
 
 
 def extract_document_text(file_path: Path, mime_type: str) -> str:
@@ -147,51 +193,272 @@ def extract_document_text(file_path: Path, mime_type: str) -> str:
     return ""
 
 
-class VisionPipeline:
-    """Modular CV inference pipeline with strict anti-fabrication guarantees."""
+class PPEObjectDetector:
+    """
+    Optional local CPU ONNX PPE detector (onnxruntime primary, OpenCV DNN fallback).
+    Refuses to run or fabricate PPE predictions unless verified PPE weights & manifest exist.
+    """
 
-    PPE_CLASS_TOKENS = {"helmet", "hard_hat", "hardhat", "no-helmet", "no_helmet", "vest", "safety_vest", "no-vest", "no_vest"}
+    PPE_CLASS_TOKENS = {
+        "helmet",
+        "hard_hat",
+        "hardhat",
+        "no-helmet",
+        "no_helmet",
+        "no-hardhat",
+        "no_hardhat",
+        "vest",
+        "safety_vest",
+        "no-vest",
+        "no_vest",
+    }
 
     def __init__(self, models_dir: Optional[Path] = None) -> None:
         self.models_dir = models_dir or get_settings().models_path
         self.onnx_path = self.models_dir / "ppe_detector.onnx"
         self.manifest_path = self.models_dir / "ppe_manifest.json"
-        self._manifest: Optional[Dict[str, Any]] = None
-        self._net = None
-        self._load_optional_onnx()
+        self.manifest: Optional[Dict[str, Any]] = None
+        self._ort_session = None
+        self._cv_net = None
+        self.runtime_backend: str = "none"
+        self.load_error: Optional[str] = None
+        self._load_model()
 
-    def _load_optional_onnx(self) -> None:
+    def _load_model(self) -> None:
         if not (self.onnx_path.exists() and self.manifest_path.exists()):
             return
         try:
             manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
             classes = {str(c).lower() for c in manifest.get("classes", [])}
             if not classes.intersection(self.PPE_CLASS_TOKENS):
-                # Refuse to pretend a generic COCO model is a PPE detector
+                self.load_error = "Manifest classes do not declare PPE labels; generic object models cannot be used as PPE detectors."
                 return
-            self._net = cv2.dnn.readNetFromONNX(str(self.onnx_path))
-            self._manifest = manifest
-        except Exception:
-            self._net = None
-            self._manifest = None
+            try:
+                import onnxruntime as ort
+
+                self._ort_session = ort.InferenceSession(str(self.onnx_path), providers=["CPUExecutionProvider"])
+                self.runtime_backend = "onnxruntime_cpu"
+            except Exception:
+                self._cv_net = cv2.dnn.readNetFromONNX(str(self.onnx_path))
+                self.runtime_backend = "opencv_dnn_cpu"
+            self.manifest = manifest
+        except Exception as exc:
+            self.load_error = str(exc)
+            self._ort_session = None
+            self._cv_net = None
+            self.manifest = None
+
+    @property
+    def is_available(self) -> bool:
+        return self.manifest is not None and (self._ort_session is not None or self._cv_net is not None)
+
+    def detect(self, image_path: Path, confidence_override: Optional[float] = None) -> tuple[List[DetectionBox], float]:
+        """Run actual CPU ONNX inference and NMS; returns (detections, inference_ms)."""
+        if not self.is_available or self.manifest is None:
+            return [], 0.0
+        img = cv2.imread(str(image_path))
+        if img is None:
+            return [], 0.0
+
+        t0 = perf_counter()
+        input_size = int(self.manifest.get("input_size", 640))
+        conf_thresh = float(
+            confidence_override if confidence_override is not None else self.manifest.get("confidence_threshold", 0.35)
+        )
+        nms_thresh = float(self.manifest.get("nms_threshold", 0.45))
+        classes: List[str] = list(self.manifest.get("classes", []))
+
+        h, w = img.shape[:2]
+        blob = cv2.dnn.blobFromImage(img, 1 / 255.0, (input_size, input_size), swapRB=True, crop=False)
+
+        if self._ort_session is not None:
+            input_name = self._ort_session.get_inputs()[0].name
+            outputs = self._ort_session.run(None, {input_name: blob})[0]
+        elif self._cv_net is not None:
+            self._cv_net.setInput(blob)
+            outputs = self._cv_net.forward()
+        else:
+            return [], 0.0
+
+        preds = np.squeeze(outputs)
+        if preds.ndim == 2 and preds.shape[0] < preds.shape[1]:
+            preds = preds.T
+        if preds.ndim == 1:
+            preds = np.expand_dims(preds, axis=0)
+
+        boxes, scores, class_ids = [], [], []
+        x_scale, y_scale = w / input_size, h / input_size
+        for row in preds:
+            if len(row) < 4 + len(classes):
+                continue
+            cls_scores = row[4 : 4 + len(classes)]
+            cid = int(np.argmax(cls_scores))
+            score = float(cls_scores[cid])
+            if score >= conf_thresh:
+                cx, cy, bw, bh = row[:4]
+                left = max(0, int((cx - bw / 2) * x_scale))
+                top = max(0, int((cy - bh / 2) * y_scale))
+                boxes.append([left, top, max(1, int(bw * x_scale)), max(1, int(bh * y_scale))])
+                scores.append(score)
+                class_ids.append(cid)
+
+        indices = cv2.dnn.NMSBoxes(boxes, scores, conf_thresh, nms_thresh)
+        detections: List[DetectionBox] = []
+        if len(indices) > 0:
+            for raw_idx in np.array(indices).flatten():
+                idx = int(raw_idx)
+                bx, by, bw, bh = boxes[idx]
+                detections.append(
+                    DetectionBox(
+                        label=classes[class_ids[idx]],
+                        confidence=round(float(scores[idx]), 4),
+                        x=bx,
+                        y=by,
+                        width=bw,
+                        height=bh,
+                    )
+                )
+        detections.sort(key=lambda d: d.confidence, reverse=True)
+        elapsed_ms = round((perf_counter() - t0) * 1000.0, 2)
+        return detections, elapsed_ms
+
+
+class HazardObservationProcessor:
+    """Maps structured inspector text and inspection type into canonical hazard categories."""
+
+    RULES = [
+        (("hard hat", "hardhat", "helmet"), "missing_hard_hat", "Potential Missing Hard Hat in PPE Zone"),
+        (("vest", "high-vis", "hi-vis", "high visibility"), "missing_safety_vest", "Potential Missing High-Visibility Safety Vest"),
+        (("boot", "footwear", "shoe"), "missing_safety_footwear", "Potential Missing Protective Footwear"),
+        (("scaffold", "guardrail", "toe board"), "scaffolding", "Potential Scaffolding / Guardrail Safety Concern"),
+        (("harness", "lanyard", "edge", "height", "fall"), "working_at_height", "Potential Working-at-Height / Fall-Protection Concern"),
+        (("cable", "electrical", "panel", "wiring", "exposed"), "electrical_safety", "Potential Electrical Safety Concern"),
+        (("exit", "egress", "escape route"), "blocked_exit", "Potential Blocked Emergency Exit / Egress Path"),
+        (("debris", "clutter", "blocked", "obstruction", "housekeeping", "trip"), "housekeeping", "Potential Housekeeping / Walkway Obstruction Concern"),
+        (("restricted", "barrier", "unauthorized", "exclusion"), "restricted_area", "Potential Unauthorized Entry into Restricted Area"),
+        (("fire", "extinguisher", "flammable"), "fire_safety", "Potential Fire Safety Concern"),
+    ]
+
+    def infer(self, observation_text: str, inspection_type: str) -> tuple[str, str]:
+        text = observation_text.lower()
+        for keywords, category, title in self.RULES:
+            if any(k in text for k in keywords):
+                return category, title
+        norm_type = inspection_type.lower().replace(" ", "_")
+        return norm_type or "general_hazard", f"Potential {inspection_type} Safety Concern"
+
+
+class UncertaintyEvaluator:
+    """Evaluates and explicitly discloses CV and inspection evidence uncertainty."""
+
+    def evaluate(
+        self,
+        *,
+        quality: ImageQualityReport,
+        has_model_detections: bool,
+        observation_text: str,
+        detections: List[DetectionBox],
+    ) -> Dict[str, Any]:
+        limitations: List[str] = []
+        if not has_model_detections:
+            limitations.append(
+                "No local PPE detection weights (models/ppe_detector.onnx) are installed or no PPE class met threshold; automated pixel-level PPE detection did not confirm this finding."
+            )
+        limitations.append("A single photograph cannot establish full site context, unseen angles, or continuous compliance.")
+
+        if quality.quality_grade in ("poor", "fair", "unreadable"):
+            limitations.extend(quality.notes)
+        if not observation_text.strip():
+            limitations.append(
+                "No written inspector observation was supplied; additional human description or clearer photo is recommended."
+            )
+        if detections and detections[0].confidence < 0.55:
+            limitations.append(
+                f"Top detection confidence ({detections[0].confidence:.2f}) is moderate/low; occlusion or camera angle may affect accuracy."
+            )
+
+        recommend_more = quality.quality_grade in ("poor", "unreadable") or (
+            not has_model_detections and not observation_text.strip()
+        )
+        return {
+            "confidence_available": has_model_detections,
+            "requires_human_review": True,
+            "recommend_additional_evidence": recommend_more,
+            "limitations": limitations,
+            "safety_disclaimer": (
+                "Missed detection does not prove PPE compliance, and a visible helmet alone does not confirm full compliance."
+            ),
+        }
+
+
+class EvidenceProvenanceService:
+    """Preserves immutable evidence provenance and writes separate annotated preview images."""
+
+    @staticmethod
+    def compute_sha256(file_path: Path) -> str:
+        return hashlib.sha256(file_path.read_bytes()).hexdigest()
+
+    @staticmethod
+    def render_annotated_preview(
+        *,
+        source_path: Path,
+        evidence_id: str,
+        detections: List[DetectionBox],
+    ) -> Optional[Path]:
+        """Create a separate annotated preview only when actual model detections exist; never modifies source_path."""
+        if not detections or not source_path.exists():
+            return None
+        img = cv2.imread(str(source_path))
+        if img is None:
+            return None
+
+        for det in detections:
+            is_violation = "no" in det.label.lower() or "missing" in det.label.lower()
+            color = (30, 40, 220) if is_violation else (40, 160, 40)
+            p1 = (det.x, det.y)
+            p2 = (det.x + det.width, det.y + det.height)
+            cv2.rectangle(img, p1, p2, color, 2)
+            label_txt = f"{det.label} ({det.confidence:.2f})"
+            cv2.putText(img, label_txt, (det.x, max(18, det.y - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
+
+        out_path = get_settings().previews_dir / f"{evidence_id}_annotated.png"
+        cv2.imwrite(str(out_path), img)
+        return out_path
+
+
+class VisionPipeline:
+    """
+    Modular CV pipeline coordinating:
+      ImageQualityAnalyzer -> PPEObjectDetector -> HazardObservationProcessor -> UncertaintyEvaluator -> EvidenceProvenanceService
+    """
+
+    def __init__(self, models_dir: Optional[Path] = None) -> None:
+        self.quality_analyzer = ImageQualityAnalyzer()
+        self.detector = PPEObjectDetector(models_dir=models_dir)
+        self.observation_processor = HazardObservationProcessor()
+        self.uncertainty_evaluator = UncertaintyEvaluator()
+        self.provenance_service = EvidenceProvenanceService()
 
     def get_status(self) -> Dict[str, Any]:
-        if self._net is not None and self._manifest is not None:
+        if self.detector.is_available and self.detector.manifest is not None:
             return {
                 "mode": "local_onnx_ppe",
-                "model_name": self._manifest.get("model_name", "custom-ppe-onnx"),
-                "model_version": self._manifest.get("model_version", "1.0.0"),
-                "license": self._manifest.get("license", "unspecified"),
-                "supported_classes": self._manifest.get("classes", []),
+                "runtime_backend": self.detector.runtime_backend,
+                "model_name": self.detector.manifest.get("model_name", "custom-ppe-onnx"),
+                "model_version": self.detector.manifest.get("model_version", "1.0.0"),
+                "license": self.detector.manifest.get("license", "unspecified"),
+                "supported_classes": self.detector.manifest.get("classes", []),
                 "weights_installed": True,
             }
         return {
             "mode": "honest_observation_fallback",
+            "runtime_backend": "opencv_quality_only",
             "model_name": "quality-and-human-observation-fallback",
-            "model_version": "1.0.0",
+            "model_version": "1.1.0",
             "license": "Apache-2.0 / Built-in OpenCV Quality Analyzer",
             "supported_classes": [],
             "weights_installed": False,
+            "load_error": self.detector.load_error,
             "note": (
                 "No PPE object-detection ONNX weights found in models/. "
                 "Image quality telemetry runs locally via OpenCV; PPE classification requires human review or optional ONNX PPE weights."
@@ -204,166 +471,74 @@ class VisionPipeline:
         image_path: Optional[Path],
         observation_text: str = "",
         inspection_type: str = "PPE Compliance",
+        evidence_id: Optional[str] = None,
+        confidence_override: Optional[float] = None,
     ) -> VisionFindingCandidate:
-        quality = (
-            analyze_image_quality(image_path)
-            if image_path and image_path.exists()
-            else ImageQualityReport(
-                width_px=None,
-                height_px=None,
-                laplacian_variance=None,
-                mean_brightness=None,
-                contrast_stddev=None,
-                is_blurry=False,
-                is_low_light=False,
-                is_overexposed=False,
-                is_low_resolution=False,
-                quality_grade="no_image",
-                notes=["No raster image provided; analysis grounded on structured inspector observation."],
+        t_start = perf_counter()
+        quality = self.quality_analyzer.analyze(image_path)
+
+        detections: List[DetectionBox] = []
+        inf_ms = 0.0
+        if self.detector.is_available and image_path and image_path.exists():
+            detections, inf_ms = self.detector.detect(image_path, confidence_override=confidence_override)
+
+        if detections and self.detector.manifest is not None:
+            mappings: Dict[str, str] = dict(self.detector.manifest.get("hazard_mappings", {}))
+            primary = detections[0]
+            hazard_cat = mappings.get(primary.label.lower(), "ppe_compliance")
+            if evidence_id and image_path:
+                self.provenance_service.render_annotated_preview(
+                    source_path=image_path, evidence_id=evidence_id, detections=detections
+                )
+            uncertainty = self.uncertainty_evaluator.evaluate(
+                quality=quality,
+                has_model_detections=True,
+                observation_text=observation_text,
+                detections=detections,
             )
+            return VisionFindingCandidate(
+                hazard_category=hazard_cat,
+                title=f"Potential {hazard_cat.replace('_', ' ')} ({primary.label})",
+                observation_description=(
+                    f"Local ONNX PPE model ({self.detector.runtime_backend}) detected {len(detections)} object(s); "
+                    f"primary='{primary.label}' (confidence {primary.confidence:.2f}). {observation_text}".strip()
+                ),
+                finding_stage="potential_concern",
+                model_name=str(self.detector.manifest.get("model_name", "custom-ppe-onnx")),
+                model_version=str(self.detector.manifest.get("model_version", "1.0.0")),
+                model_confidence=primary.confidence,
+                bounding_box=primary.to_dict(),
+                image_quality=quality.to_dict(),
+                uncertainty_info=uncertainty,
+                detections=[d.to_dict() for d in detections],
+                inference_time_ms=inf_ms,
+            )
+
+        category, title = self.observation_processor.infer(observation_text, inspection_type)
+        uncertainty = self.uncertainty_evaluator.evaluate(
+            quality=quality,
+            has_model_detections=False,
+            observation_text=observation_text,
+            detections=[],
         )
-
-        # If a valid PPE ONNX model is installed, execute genuine OpenCV DNN inference
-        if self._net is not None and self._manifest is not None and image_path and image_path.exists():
-            onnx_candidate = self._run_onnx_inference(image_path, quality, observation_text)
-            if onnx_candidate is not None:
-                return onnx_candidate
-
-        # Honest fallback: derive structured concern from inspector observation + image quality,
-        # NEVER fabricating a bounding box or model confidence score.
-        category, title = self._infer_category_from_observation(observation_text, inspection_type)
-        uncertainty_reasons = [
-            "No local PPE detection weights (models/ppe_detector.onnx) are installed; automated pixel-level PPE bounding-box detection was not performed.",
-            "A single photograph cannot establish full site context or continuous compliance.",
+        desc_parts = [
+            f"Inspector observation: {observation_text.strip()}"
+            if observation_text.strip()
+            else f"Submitted visual evidence under '{inspection_type}' queued for human safety review.",
+            f"Image quality assessment: {quality.quality_grade.upper()} ({quality.width_px or '?'}x{quality.height_px or '?'}px).",
         ]
-        if quality.quality_grade in ("poor", "fair", "unreadable"):
-            uncertainty_reasons.extend(quality.notes)
-        if not observation_text.strip():
-            uncertainty_reasons.append(
-                "No written inspector observation was supplied; additional human description or clearer photo is recommended."
-            )
-
-        desc_parts = []
-        if observation_text.strip():
-            desc_parts.append(f"Inspector observation: {observation_text.strip()}")
-        else:
-            desc_parts.append(
-                f"Submitted visual evidence under '{inspection_type}' queued for human safety review."
-            )
-        desc_parts.append(
-            f"Image quality assessment: {quality.quality_grade.upper()} ({quality.width_px or '?'}x{quality.height_px or '?'}px)."
-        )
-
+        total_ms = round((perf_counter() - t_start) * 1000.0, 2)
         return VisionFindingCandidate(
             hazard_category=category,
             title=title,
             observation_description=" ".join(desc_parts),
             finding_stage="potential_concern",
             model_name="quality-and-human-observation-fallback",
-            model_version="1.0.0",
+            model_version="1.1.0",
             model_confidence=None,
             bounding_box=None,
             image_quality=quality.to_dict(),
-            uncertainty_info={
-                "confidence_available": False,
-                "requires_human_review": True,
-                "recommend_additional_evidence": quality.quality_grade in ("poor", "unreadable") or not observation_text.strip(),
-                "limitations": uncertainty_reasons,
-                "safety_disclaimer": (
-                    "Missed detection does not prove PPE compliance, and a visible helmet alone does not confirm full compliance."
-                ),
-            },
+            uncertainty_info=uncertainty,
+            detections=[],
+            inference_time_ms=total_ms,
         )
-
-    def _run_onnx_inference(
-        self, image_path: Path, quality: ImageQualityReport, observation_text: str
-    ) -> Optional[VisionFindingCandidate]:
-        img = cv2.imread(str(image_path))
-        if img is None or self._net is None or self._manifest is None:
-            return None
-        input_size = int(self._manifest.get("input_size", 640))
-        conf_thresh = float(self._manifest.get("confidence_threshold", 0.35))
-        nms_thresh = float(self._manifest.get("nms_threshold", 0.45))
-        classes: List[str] = list(self._manifest.get("classes", []))
-        mappings: Dict[str, str] = dict(self._manifest.get("hazard_mappings", {}))
-
-        h, w = img.shape[:2]
-        blob = cv2.dnn.blobFromImage(img, 1 / 255.0, (input_size, input_size), swapRB=True, crop=False)
-        self._net.setInput(blob)
-        outputs = self._net.forward()
-        preds = np.squeeze(outputs)
-        if preds.ndim == 2 and preds.shape[0] < preds.shape[1]:
-            preds = preds.T
-
-        boxes, scores, class_ids = [], [], []
-        x_scale, y_scale = w / input_size, h / input_size
-        for row in preds:
-            if len(row) < 4 + len(classes):
-                continue
-            cls_scores = row[4 : 4 + len(classes)]
-            cid = int(np.argmax(cls_scores))
-            score = float(cls_scores[cid])
-            if score >= conf_thresh:
-                cx, cy, bw, bh = row[:4]
-                left = int((cx - bw / 2) * x_scale)
-                top = int((cy - bh / 2) * y_scale)
-                boxes.append([left, top, int(bw * x_scale), int(bh * y_scale)])
-                scores.append(score)
-                class_ids.append(cid)
-
-        indices = cv2.dnn.NMSBoxes(boxes, scores, conf_thresh, nms_thresh)
-        if len(indices) == 0:
-            return None
-
-        best_idx = int(np.array(indices).flatten()[0])
-        best_class = classes[class_ids[best_idx]]
-        best_score = round(float(scores[best_idx]), 4)
-        bx, by, bw, bh = boxes[best_idx]
-        hazard_cat = mappings.get(best_class.lower(), "ppe_compliance")
-
-        return VisionFindingCandidate(
-            hazard_category=hazard_cat,
-            title=f"Potential {hazard_cat.replace('_', ' ')} ({best_class})",
-            observation_description=(
-                f"Local ONNX PPE model detected '{best_class}' (confidence {best_score:.2f}). "
-                f"{observation_text}".strip()
-            ),
-            finding_stage="potential_concern",
-            model_name=str(self._manifest.get("model_name", "custom-ppe-onnx")),
-            model_version=str(self._manifest.get("model_version", "1.0.0")),
-            model_confidence=best_score,
-            bounding_box={"x": bx, "y": by, "width": bw, "height": bh, "label": best_class},
-            image_quality=quality.to_dict(),
-            uncertainty_info={
-                "confidence_available": True,
-                "requires_human_review": True,
-                "recommend_additional_evidence": quality.quality_grade == "poor",
-                "limitations": quality.notes + ["Detected object requires human verification before confirming safety finding."],
-                "safety_disclaimer": "Automated detection is decision-support only and subject to occlusion, lighting, and camera angle.",
-            },
-        )
-
-    @staticmethod
-    def _infer_category_from_observation(observation_text: str, inspection_type: str) -> tuple[str, str]:
-        text = observation_text.lower()
-        if any(k in text for k in ("hard hat", "hardhat", "helmet")):
-            return "missing_hard_hat", "Potential Missing Hard Hat in PPE Zone"
-        if any(k in text for k in ("vest", "high-vis", "hi-vis", "high visibility")):
-            return "missing_safety_vest", "Potential Missing High-Visibility Safety Vest"
-        if any(k in text for k in ("boot", "footwear", "shoe")):
-            return "missing_safety_footwear", "Potential Missing Protective Footwear"
-        if any(k in text for k in ("scaffold", "guardrail", "toe board")):
-            return "scaffolding", "Potential Scaffolding / Guardrail Safety Concern"
-        if any(k in text for k in ("harness", "lanyard", "edge", "height", "fall")):
-            return "working_at_height", "Potential Working-at-Height / Fall-Protection Concern"
-        if any(k in text for k in ("cable", "electrical", "panel", "wiring", "exposed")):
-            return "electrical_safety", "Potential Electrical Safety Concern"
-        if any(k in text for k in ("debris", "clutter", "blocked", "obstruction", "housekeeping", "trip")):
-            return "housekeeping", "Potential Housekeeping / Walkway Obstruction Concern"
-        if any(k in text for k in ("restricted", "barrier", "unauthorized", "exclusion")):
-            return "restricted_area", "Potential Unauthorized Entry into Restricted Area"
-        if any(k in text for k in ("fire", "extinguisher", "flammable")):
-            return "fire_safety", "Potential Fire Safety Concern"
-
-        norm_type = inspection_type.lower().replace(" ", "_")
-        return norm_type or "general_hazard", f"Potential {inspection_type} Safety Concern"

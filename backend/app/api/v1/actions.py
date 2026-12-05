@@ -199,9 +199,13 @@ def assign_action(
     action = db.query(CorrectiveAction).filter(CorrectiveAction.id == action_id).first()
     if not action:
         raise HTTPException(status_code=404, detail="Corrective action not found")
+    if action.status == "closed_verified":
+        raise HTTPException(status_code=400, detail="Closed actions cannot be reassigned")
     assignee = db.query(User).filter(User.id == payload.assigned_to_user_id, User.is_active.is_(True)).first()
     if not assignee:
         raise HTTPException(status_code=404, detail="Target supervisor user not found or inactive")
+    if assignee.role and assignee.role.name not in ("Supervisor", "Safety Manager", "Administrator"):
+        raise HTTPException(status_code=400, detail=f"Role '{assignee.role.name}' cannot be assigned corrective actions")
 
     for old in db.query(ActionAssignment).filter(ActionAssignment.action_id == action.id, ActionAssignment.is_active.is_(True)).all():
         old.is_active = False
@@ -264,6 +268,8 @@ def update_action_progress(
         raise HTTPException(status_code=404, detail="Corrective action not found")
     if action.status in ("closed_verified",):
         raise HTTPException(status_code=400, detail="Closed actions cannot be reopened via status update")
+    if action.status == "proposed":
+        raise HTTPException(status_code=400, detail="Action must be approved and assigned before starting progress")
     action.status = payload.status
     db.add(
         FollowUpEvent(
@@ -307,23 +313,33 @@ def run_followup_sweep(
             overdue_count += 1
             if a.status != "overdue":
                 a.status = "overdue"
-            db.add(
-                FollowUpEvent(
-                    action_id=a.id,
-                    event_type="overdue_alert",
-                    message=f"SLA exceeded (due {due.strftime('%Y-%m-%d %H:%M UTC')}). Escalation required.",
-                    triggered_by="agent",
+            recent_alert = (
+                db.query(FollowUpEvent)
+                .filter(
+                    FollowUpEvent.action_id == a.id,
+                    FollowUpEvent.event_type == "overdue_alert",
+                    FollowUpEvent.created_at >= now - timedelta(hours=6),
                 )
+                .first()
             )
-            notify_roles(
-                db,
-                role_names=["Safety Manager", "Supervisor"],
-                event_type="corrective_action_overdue",
-                title=f"Overdue Action: {a.action_code}",
-                message=f"Corrective action '{a.title}' is overdue and lacks verified closure.",
-                entity_type="corrective_action",
-                entity_id=a.id,
-            )
+            if not recent_alert:
+                db.add(
+                    FollowUpEvent(
+                        action_id=a.id,
+                        event_type="overdue_alert",
+                        message=f"SLA exceeded (due {due.strftime('%Y-%m-%d %H:%M UTC')}). Escalation required.",
+                        triggered_by="agent",
+                    )
+                )
+                notify_roles(
+                    db,
+                    role_names=["Safety Manager", "Supervisor"],
+                    event_type="corrective_action_overdue",
+                    title=f"Overdue Action: {a.action_code}",
+                    message=f"Corrective action '{a.title}' is overdue and lacks verified closure.",
+                    entity_type="corrective_action",
+                    entity_id=a.id,
+                )
         elif due <= soon:
             approaching_count += 1
             notify_roles(
@@ -358,11 +374,18 @@ async def submit_corrective_evidence(
     current: AuthenticatedUser = Depends(require_permission("evidence:write")),
     db: Session = Depends(get_db),
 ):
+    if current.role_name not in ("Supervisor", "Safety Manager", "Administrator"):
+        raise HTTPException(
+            status_code=403,
+            detail="Only Supervisors or Safety Managers may submit corrective remediation evidence",
+        )
     action = db.query(CorrectiveAction).filter(CorrectiveAction.id == action_id).first()
     if not action:
         raise HTTPException(status_code=404, detail="Corrective action not found")
     if action.status == "proposed":
         raise HTTPException(status_code=400, detail="Action must be approved and assigned before corrective evidence can be verified")
+    if action.status == "closed_verified":
+        raise HTTPException(status_code=400, detail="Action is already closed and verified")
 
     raw = await file.read()
     corr_ev = store_evidence_bytes(
@@ -437,6 +460,11 @@ def close_action_human_gate(
             raise HTTPException(
                 status_code=400,
                 detail="Cannot approve closure when latest verification outcome is REJECTED. Request new evidence.",
+            )
+        if latest_ver.outcome == "INCONCLUSIVE" and not payload.override_inconclusive:
+            raise HTTPException(
+                status_code=400,
+                detail="Verification outcome is INCONCLUSIVE. Request clearer evidence or supply explicit safety-officer override.",
             )
         action.status = "closed_verified"
         action.closed_by = current.user.id

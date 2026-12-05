@@ -76,6 +76,7 @@ export interface EvidenceItem {
   is_immutable: boolean;
   created_at: string;
   file_url: string;
+  annotated_preview_url?: string | null;
 }
 
 export interface RiskAssessmentItem {
@@ -163,6 +164,7 @@ export interface AgentExecutionItem {
   output_payload: Record<string, unknown>;
   started_at: string | null;
   completed_at: string | null;
+  duration_ms?: number | null;
   created_at: string;
   tool_invocations: Array<{
     id: string;

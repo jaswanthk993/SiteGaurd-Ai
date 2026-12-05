@@ -24,6 +24,7 @@ storage/evidence/*
 !storage/evidence/.gitkeep
 storage/reports/*
 !storage/reports/.gitkeep
+storage/previews/*
 
 # Optional Local Model Weights
 models/*.onnx

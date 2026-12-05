@@ -36,6 +36,7 @@ export const ActionDetailPage: React.FC = () => {
   const [supNotes, setSupNotes] = useState('');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [closureNotes, setClosureNotes] = useState('');
+  const [overrideInconclusive, setOverrideInconclusive] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -119,7 +120,11 @@ export const ActionDetailPage: React.FC = () => {
     try {
       await apiRequest(`/actions/${action.id}/close`, {
         method: 'POST',
-        body: JSON.stringify({ decision, closure_notes: closureNotes || `Officer decision: ${decision}` }),
+        body: JSON.stringify({
+          decision,
+          closure_notes: closureNotes || `Officer decision: ${decision}`,
+          override_inconclusive: overrideInconclusive,
+        }),
       });
       setToast(`Safety officer closure decision recorded: ${decision.replace(/_/g, ' ')}.`);
       await refresh();
@@ -169,12 +174,32 @@ export const ActionDetailPage: React.FC = () => {
             </div>
           </div>
           {latestVer && (
-            <div className="mt-3 p-3 rounded border bg-slate-50 text-xs space-y-1">
+            <div className="mt-3 p-3 rounded border bg-slate-50 text-xs space-y-2">
               <div className="flex items-center justify-between">
                 <strong>VerificationAgent Outcome:</strong>
                 <StatusBadge status={latestVer.outcome} />
               </div>
               <p className="text-slate-700">{latestVer.explanation}</p>
+              {Array.isArray(latestVer.comparison_metrics_json?.hazard_specific_requirements) &&
+                (latestVer.comparison_metrics_json.hazard_specific_requirements as Array<{ requirement: string; satisfied: boolean }>).length > 0 && (
+                  <div className="pt-2 border-t border-slate-200">
+                    <div className="font-semibold text-slate-700 mb-1">Hazard-Specific Requirements:</div>
+                    <ul className="space-y-0.5">
+                      {(latestVer.comparison_metrics_json.hazard_specific_requirements as Array<{ requirement: string; satisfied: boolean }>).map((req, idx) => (
+                        <li key={idx} className={req.satisfied ? 'text-emerald-700' : 'text-amber-800'}>
+                          {req.satisfied ? '✓' : '•'} {req.requirement}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              {Array.isArray(latestVer.comparison_metrics_json?.additional_evidence_requests) &&
+                (latestVer.comparison_metrics_json.additional_evidence_requests as string[]).length > 0 && (
+                  <div className="p-2 rounded bg-amber-50 border border-amber-200 text-amber-900">
+                    <strong>Requested Evidence:</strong>{' '}
+                    {(latestVer.comparison_metrics_json.additional_evidence_requests as string[]).join(' ')}
+                  </div>
+                )}
             </div>
           )}
         </Card>
@@ -217,6 +242,12 @@ export const ActionDetailPage: React.FC = () => {
         <Card title="Step 10: Authorized Safety Officer Closure Gate" subtitle="AI verification never closes safety findings autonomously. Authorized human approval is mandatory.">
           <div className="space-y-3 text-xs">
             <textarea value={closureNotes} onChange={(e) => setClosureNotes(e.target.value)} rows={2} placeholder="Enter safety officer closure notes..." className="w-full px-3 py-2 border rounded" />
+            {latestVer?.outcome === 'INCONCLUSIVE' && (
+              <label className="inline-flex items-center gap-2 text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded cursor-pointer">
+                <input type="checkbox" checked={overrideInconclusive} onChange={(e) => setOverrideInconclusive(e.target.checked)} />
+                <span>Explicit Safety Officer Override (latest verification was INCONCLUSIVE)</span>
+              </label>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => handleCloseDecision('closure_approved')}>
                 <CheckCircle2 className="w-4 h-4" /> Approve Verified Closure

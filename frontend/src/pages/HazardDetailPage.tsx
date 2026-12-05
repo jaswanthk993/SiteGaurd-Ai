@@ -9,7 +9,14 @@ import { AuthImage, Button, Card, DemoBadge, ErrorBanner, LoadingState, StatusBa
 
 interface HazardDetailResponse {
   hazard: HazardItem;
-  primary_evidence: { id: string; evidence_code: string; original_filename: string; mime_type: string; sha256_hash: string } | null;
+  primary_evidence: {
+    id: string;
+    evidence_code: string;
+    original_filename: string;
+    mime_type: string;
+    sha256_hash: string;
+    annotated_preview_url?: string | null;
+  } | null;
   corrective_actions: Array<{ id: string; action_code: string; title: string; status: string; priority: string }>;
 }
 
@@ -70,6 +77,11 @@ export const HazardDetailPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card title="Linked Visual Evidence & Quality Telemetry" subtitle={ev ? `${ev.evidence_code} • ${ev.original_filename}` : 'Observation-only record'}>
           <AuthImage evidenceId={ev?.id} mimeType={ev?.mime_type} alt={h.title} className="w-full h-64 object-contain bg-slate-100 rounded border mb-3" />
+          {ev?.annotated_preview_url && (
+            <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded text-xs text-blue-900">
+              Annotated model bounding-box preview generated separately (`{ev.annotated_preview_url}`); original image remains unmodified.
+            </div>
+          )}
           <div className="text-xs space-y-1.5 text-slate-700">
             <div><strong>Model Used:</strong> {h.detection_model_name} (v{h.detection_model_version})</div>
             <div>

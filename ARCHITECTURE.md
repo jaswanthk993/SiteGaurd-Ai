@@ -70,7 +70,9 @@ It separates **deterministic safety logic and authorization**, **modular compute
 - **No Runtime Downloads:** The application never downloads model weights automatically at runtime.
 - **Default Honest Mode:** Out of the box, `VisionPipeline` executes deterministic OpenCV/Pillow image quality analysis (sharpness via Laplacian variance, luminance, contrast, resolution, SHA-256 hash) and uses `ObservationFallbackAdapter` when no PPE weights exist in `models/`. It explicitly records `confidence=None`, `bounding_box=None`, and `uncertainty_reasons=["No PPE object-detection weights installed in models/"]`.
 - **Optional Local Model Weights:** Users can place an Apache-2.0 / MIT-licensed ONNX PPE model (with a `models/ppe_manifest.json` declaring exact class labels and license) into `models/` to enable real local bounding-box detection via OpenCV DNN (`cv2.dnn`) or `onnxruntime`.
-- **Anti-Fabrication Guardrail:** Standard COCO models (`person` only) cannot be labeled as PPE detectors; the adapter inspects class names from the manifest/model and refuses unsupported hazard claims.
+- **Computer Vision (`backend/app/vision/pipeline.py`):** `VisionPipeline` coordinates `ImageQualityAnalyzer`, `PPEObjectDetector` (CPU `onnxruntime` / OpenCV DNN), `HazardObservationProcessor`, `UncertaintyEvaluator`, and `EvidenceProvenanceService` (separate annotated previews in `storage/previews/` when detections exist).
+- **Hazard-Specific Verification (`backend/app/verification/comparator.py`):** `VerificationDecisionEngine` coordinates `EvidenceQualityEvaluator`, `DuplicateEvidenceDetector`, `SceneConsistencyEvaluator`, `HazardSpecificEvidenceValidator`, and `HumanApprovalGate`.
+- **Anti-Fabrication Guardrail:** Standard COCO models (`person` only) cannot be labeled as PPE detectors; the adapter inspects class names from the manifest/model and refuses unsupported hazard claims. See [COMPUTER_VISION_MODEL_RESEARCH.md](file:///c:/Users/siriu/Downloads/SiteGaurd%20AI/docs/COMPUTER_VISION_MODEL_RESEARCH.md).
 
 ---
 

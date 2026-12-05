@@ -120,6 +120,7 @@ def store_evidence_bytes(
 
 
 def _serialize_evidence(ev: EvidenceFile) -> dict:
+    annotated_path = safe_resolve_storage_file(get_settings().previews_dir, f"{ev.id}_annotated.png")
     return {
         "id": ev.id,
         "evidence_code": ev.evidence_code,
@@ -139,6 +140,7 @@ def _serialize_evidence(ev: EvidenceFile) -> dict:
         "is_immutable": ev.is_immutable,
         "created_at": ev.created_at,
         "file_url": f"/api/v1/evidence/{ev.id}/file",
+        "annotated_preview_url": f"/api/v1/evidence/{ev.id}/annotated" if annotated_path.exists() else None,
     }
 
 
@@ -224,3 +226,21 @@ def download_evidence_file(
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Stored evidence file missing from disk")
     return FileResponse(path=str(file_path), media_type=ev.mime_type, filename=ev.original_filename)
+
+
+@router.get("/evidence/{evidence_id}/annotated")
+def download_annotated_preview(
+    evidence_id: str,
+    _current: AuthenticatedUser = Depends(require_permission("evidence:read")),
+    db: Session = Depends(get_db),
+):
+    ev = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Evidence file not found")
+    try:
+        preview_path = safe_resolve_storage_file(get_settings().previews_dir, f"{ev.id}_annotated.png")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid preview reference")
+    if not preview_path.exists():
+        raise HTTPException(status_code=404, detail="No annotated preview exists for this evidence")
+    return FileResponse(path=str(preview_path), media_type="image/png", filename=f"{ev.evidence_code}_annotated.png")

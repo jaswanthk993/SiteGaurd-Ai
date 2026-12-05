@@ -167,6 +167,7 @@ class UpdateActionStatusRequest(BaseModel):
 class CloseActionRequest(BaseModel):
     decision: str = Field(pattern="^(closure_approved|closure_rejected)$")
     closure_notes: str = Field(min_length=3)
+    override_inconclusive: bool = False
 
 
 class GenerateReportRequest(BaseModel):

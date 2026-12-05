@@ -204,6 +204,15 @@ def get_hazard_detail(
         if hz.primary_evidence_id
         else None
     )
+    from app.core.config import get_settings
+    from app.core.security import safe_resolve_storage_file
+
+    annotated_url = None
+    if evidence:
+        preview_p = safe_resolve_storage_file(get_settings().previews_dir, f"{evidence.id}_annotated.png")
+        if preview_p.exists():
+            annotated_url = f"/api/v1/evidence/{evidence.id}/annotated"
+
     return {
         "hazard": _serialize_hazard(hz, site_map, zone_map),
         "primary_evidence": (
@@ -214,6 +223,7 @@ def get_hazard_detail(
                 "mime_type": evidence.mime_type,
                 "sha256_hash": evidence.sha256_hash,
                 "file_url": f"/api/v1/evidence/{evidence.id}/file",
+                "annotated_preview_url": annotated_url,
             }
             if evidence
             else None
@@ -232,6 +242,13 @@ def review_hazard(
     hz = db.query(Hazard).filter(Hazard.id == hazard_id).first()
     if not hz:
         raise HTTPException(status_code=404, detail="Hazard not found")
+    closed_action = (
+        db.query(CorrectiveAction)
+        .filter(CorrectiveAction.hazard_id == hz.id, CorrectiveAction.status == "closed_verified")
+        .first()
+    )
+    if closed_action:
+        raise HTTPException(status_code=400, detail="Cannot modify review status of a hazard with a closed verified action")
 
     prev = {"review_status": hz.review_status, "finding_stage": hz.finding_stage}
     hz.review_status = payload.decision
@@ -285,6 +302,13 @@ def reassess_hazard_risk(
     hz = db.query(Hazard).filter(Hazard.id == hazard_id).first()
     if not hz:
         raise HTTPException(status_code=404, detail="Hazard not found")
+    closed_action = (
+        db.query(CorrectiveAction)
+        .filter(CorrectiveAction.hazard_id == hz.id, CorrectiveAction.status == "closed_verified")
+        .first()
+    )
+    if closed_action:
+        raise HTTPException(status_code=400, detail="Cannot modify review status of a hazard with a closed verified action")
     rule = (
         db.query(SafetyRuleConfiguration)
         .filter(SafetyRuleConfiguration.site_id == hz.site_id, SafetyRuleConfiguration.is_active.is_(True))

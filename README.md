@@ -28,6 +28,16 @@ SiteGuard AI is an integrated, local-first, human-supervised multi-agent safety 
 
 ---
 
+## Competition & Engineering Documentation
+
+- [Technical Audit](docs/FINAL_TECHNICAL_AUDIT.md) & [Upgrade Plan](docs/COMPETITION_UPGRADE_PLAN.md)
+- [CV Model & Licensing Research](docs/COMPUTER_VISION_MODEL_RESEARCH.md)
+- [Evaluation Report](docs/EVALUATION_REPORT.md) & [Societal Impact Framework](docs/SOCIETAL_IMPACT.md)
+- [Technical Innovation](docs/TECHNICAL_INNOVATION.md), [Presentation Outline](docs/COMPETITION_PRESENTATION.md), [3-Minute Demo](docs/THREE_MINUTE_DEMO.md), [Judging Q&A](docs/JUDGING_QA.md)
+- [Final Competition Readiness Report](docs/FINAL_COMPETITION_READINESS_REPORT.md)
+
+---
+
 ## Quick Start (Local Windows / Linux / macOS)
 
 ### 1. Backend Setup

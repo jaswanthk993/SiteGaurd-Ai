@@ -48,12 +48,22 @@ class Settings(BaseSettings):
         return path
 
     @property
+    def previews_dir(self) -> Path:
+        path = self.storage_path / "previews"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
     def models_path(self) -> Path:
         p = Path(self.models_dir)
         if not p.is_absolute():
             p = (PROJECT_ROOT / p).resolve()
         p.mkdir(parents=True, exist_ok=True)
         return p
+
+    def validate_security_posture(self) -> None:
+        if self.env.lower() == "production" and "dev-only-ephemeral-secret-key" in self.secret_key:
+            raise RuntimeError("SITEGUARD_SECRET_KEY must be set to a strong secret in production.")
 
     @property
     def cors_origin_list(self) -> List[str]:

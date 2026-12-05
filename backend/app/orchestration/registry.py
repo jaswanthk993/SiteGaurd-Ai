@@ -43,6 +43,7 @@ def _tool_analyze_evidence_vision(_db: Session, payload: AnalyzeEvidenceVisionIn
         image_path=img_path,
         observation_text=payload.observation_text,
         inspection_type=payload.inspection_type,
+        evidence_id=ev.id,
     )
     return AnalyzeEvidenceVisionOutput(
         hazard_category=candidate.hazard_category,
@@ -303,6 +304,8 @@ def _tool_compare_before_after_evidence(db: Session, payload: CompareEvidenceInp
         corrective_sha256=corr_ev.sha256_hash,
         action_description=action.description,
         supervisor_notes=payload.supervisor_notes,
+        hazard_category=hazard.category if hazard else "general_hazard",
+        required_evidence=action.required_evidence_description,
     )
 
     vr = VerificationRecord(

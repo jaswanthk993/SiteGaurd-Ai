@@ -115,6 +115,25 @@ def get_dashboard_analytics(
     synthetic_count = sum(1 for s in sites if s.is_synthetic_demo)
     pilot_count = len(sites) - synthetic_count
 
+    assigned_actions = sum(
+        1 for a in actions if a.status in ("assigned", "in_progress", "overdue", "awaiting_verification", "verification_rejected", "inconclusive", "closed_verified", "closure_rejected")
+    )
+    confirmed_with_deadline = sum(
+        1 for h in confirmed_hazards if any(a.hazard_id == h.id and a.due_date is not None for a in actions)
+    )
+    societal_indicators = {
+        "hazard_to_owner_assignment_rate_pct": round((assigned_actions / len(actions) * 100), 1) if actions else 0.0,
+        "confirmed_hazards_with_deadlines_pct": (
+            round((confirmed_with_deadline / len(confirmed_hazards) * 100), 1) if confirmed_hazards else 0.0
+        ),
+        "overdue_corrective_actions_count": len(overdue_actions),
+        "verified_closure_rate_pct": round((len(verified_closures) / len(actions) * 100), 1) if actions else 0.0,
+        "repeat_hazard_frequency_pct": round((len(repeat_hazards) / len(hazards) * 100), 1) if hazards else 0.0,
+        "median_time_to_action_hours": round(median(action_hours), 2) if action_hours else None,
+        "median_time_to_closure_hours": round(median(closure_hours), 2) if closure_hours else None,
+        "data_scope": "synthetic_demonstration" if synthetic_count > 0 and pilot_count == 0 else ("mixed" if synthetic_count > 0 else "operational_pilot"),
+    }
+
     return {
         "data_provenance": {
             "has_synthetic_demo_data": synthetic_count > 0,
@@ -126,6 +145,7 @@ def get_dashboard_analytics(
                 else "All metrics reflect operational records."
             ),
         },
+        "societal_impact_indicators": societal_indicators,
         "kpis": {
             "total_sites": len(sites),
             "total_inspections": len(inspections),
@@ -218,6 +238,11 @@ def list_agent_executions(
             "output_payload": x.output_payload_json,
             "started_at": x.started_at,
             "completed_at": x.completed_at,
+            "duration_ms": (
+                int((x.completed_at - x.started_at).total_seconds() * 1000)
+                if x.started_at and x.completed_at
+                else None
+            ),
             "created_at": x.created_at,
             "tool_invocations": [
                 {

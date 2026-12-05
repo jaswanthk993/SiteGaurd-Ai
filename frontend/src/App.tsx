@@ -11,6 +11,7 @@ import { SitesPage } from '@/pages/SitesPage';
 import { SiteDetailPage } from '@/pages/SiteDetailPage';
 import { InspectionsPage } from '@/pages/InspectionsPage';
 import { InspectionCreatePage } from '@/pages/InspectionCreatePage';
+import { InspectionDetailPage } from '@/pages/InspectionDetailPage';
 import { EvidencePage } from '@/pages/EvidencePage';
 import { HazardsPage } from '@/pages/HazardsPage';
 import { HazardDetailPage } from '@/pages/HazardDetailPage';
@@ -51,6 +52,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="/sites/:siteId" element={<SiteDetailPage />} />
       <Route path="/inspections" element={<InspectionsPage />} />
       <Route path="/inspections/new" element={<InspectionCreatePage />} />
+      <Route path="/inspections/:inspectionId" element={<InspectionDetailPage />} />
       <Route path="/evidence" element={<EvidencePage />} />
       <Route path="/hazards" element={<HazardsPage />} />
       <Route path="/hazards/:hazardId" element={<HazardDetailPage />} />

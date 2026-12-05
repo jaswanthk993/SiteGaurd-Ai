@@ -2,42 +2,109 @@
   "vision_and_quality": {
     "vision_adapter_status": {
       "mode": "honest_observation_fallback",
+      "runtime_backend": "opencv_quality_only",
       "model_name": "quality-and-human-observation-fallback",
-      "model_version": "1.0.0",
+      "model_version": "1.1.0",
       "license": "Apache-2.0 / Built-in OpenCV Quality Analyzer",
       "supported_classes": [],
       "weights_installed": false,
+      "load_error": null,
       "note": "No PPE object-detection ONNX weights found in models/. Image quality telemetry runs locally via OpenCV; PPE classification requires human review or optional ONNX PPE weights."
     },
     "ppe_object_detection_evaluated": false,
-    "ppe_object_detection_note": "PPE object-detection model precision/recall is NOT evaluated because no optional ONNX PPE weights are installed in models/. Quality gate metrics below are real measurements from OpenCV.",
-    "quality_gate_samples": 6,
+    "ppe_object_detection_note": "PPE object-detection model precision/recall is NOT evaluated because no optional ONNX PPE weights are installed in models/. Quality & uncertainty gate metrics below are real measurements from OpenCV.",
+    "quality_gate_samples": 9,
     "quality_gate_confusion_matrix": {
-      "tp_degraded": 3,
+      "tp_degraded": 4,
       "fp_degraded": 0,
-      "tn_adequate": 3,
+      "tn_adequate": 5,
       "fn_adequate": 0
     },
     "quality_gate_metrics": {
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "support": 3
+      "support": 4
     },
-    "mean_inference_ms": 26.28
+    "mean_inference_ms": 26.18,
+    "condition_breakdown": [
+      {
+        "condition": "normal_lighting",
+        "quality_grade": "good",
+        "expected_degraded": false,
+        "predicted_degraded": false,
+        "latency_ms": 43.26
+      },
+      {
+        "condition": "different_helmet_color",
+        "quality_grade": "good",
+        "expected_degraded": false,
+        "predicted_degraded": false,
+        "latency_ms": 30.0
+      },
+      {
+        "condition": "normal_lighting",
+        "quality_grade": "good",
+        "expected_degraded": false,
+        "predicted_degraded": false,
+        "latency_ms": 30.0
+      },
+      {
+        "condition": "multiple_workers",
+        "quality_grade": "good",
+        "expected_degraded": false,
+        "predicted_degraded": false,
+        "latency_ms": 30.84
+      },
+      {
+        "condition": "distant_partial_angled",
+        "quality_grade": "good",
+        "expected_degraded": false,
+        "predicted_degraded": false,
+        "latency_ms": 29.63
+      },
+      {
+        "condition": "low_lighting",
+        "quality_grade": "poor",
+        "expected_degraded": true,
+        "predicted_degraded": true,
+        "latency_ms": 25.12
+      },
+      {
+        "condition": "occluded_and_blurry",
+        "quality_grade": "poor",
+        "expected_degraded": true,
+        "predicted_degraded": true,
+        "latency_ms": 18.03
+      },
+      {
+        "condition": "blurry_photograph",
+        "quality_grade": "poor",
+        "expected_degraded": true,
+        "predicted_degraded": true,
+        "latency_ms": 14.67
+      },
+      {
+        "condition": "blurry_multi_worker",
+        "quality_grade": "poor",
+        "expected_degraded": true,
+        "predicted_degraded": true,
+        "latency_ms": 14.04
+      }
+    ]
   },
   "risk_engine": {
-    "total_cases": 8,
-    "passed_cases": 8,
+    "total_cases": 10,
+    "passed_cases": 10,
     "consistency_rate": 1.0
   },
   "verification_comparator": {
-    "total_pairs": 5,
-    "correct_outcomes": 5,
+    "total_pairs": 8,
+    "correct_outcomes": 8,
     "accuracy": 1.0,
     "confusion_matrix": {
       "VERIFIED": {
-        "VERIFIED": 2,
+        "VERIFIED": 3,
         "REJECTED": 0,
         "INCONCLUSIVE": 0
       },
@@ -49,7 +116,7 @@
       "INCONCLUSIVE": {
         "VERIFIED": 0,
         "REJECTED": 0,
-        "INCONCLUSIVE": 1
+        "INCONCLUSIVE": 3
       }
     }
   },

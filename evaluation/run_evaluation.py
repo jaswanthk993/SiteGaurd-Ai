@@ -1,12 +1,15 @@
 """
 SiteGuard AI — Reproducible Evaluation Framework
-Executes real benchmarks against:
-  1. Computer Vision Pipeline (image quality telemetry + honest fallback check)
-  2. Deterministic Risk Assessment Engine
-  3. Verification Before/After Comparison Engine
+Evaluates:
+  1. Computer Vision Pipeline across multi-condition synthetic images (normal, low-light,
+     occlusion, distant workers, multiple workers, partial bodies, blur, angles, helmet colors)
+  2. Deterministic Risk Assessment Engine (edge cases, reproducibility, threshold sensitivity)
+  3. Hazard-Specific Verification Decision Engine (valid, duplicate, unrelated, blurry, electrical, scaffolding)
   4. Multi-Agent Orchestration & Tool Governance
-Never fabricates accuracy metrics; explicitly states limitations when optional weights are absent.
+Never fabricates PPE object-detection precision/recall when ONNX weights are absent.
 """
+import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
@@ -20,7 +23,9 @@ if str(BACKEND_DIR) not in sys.path:
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import hashlib  # noqa: E402
+import numpy as np  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
+
 from app.database.session import SessionLocal, init_db  # noqa: E402
 from app.models.governance import AgentExecution  # noqa: E402
 from app.orchestration.engine import ORCHESTRATOR  # noqa: E402
@@ -39,30 +44,58 @@ def _prf(tp: int, fp: int, fn: int) -> dict:
     return {"precision": prec, "recall": rec, "f1": f1, "support": tp + fn}
 
 
+def _make_low_light_image() -> bytes:
+    im = Image.new("RGB", (640, 480), (18, 22, 28))
+    d = ImageDraw.Draw(im)
+    d.rectangle([220, 150, 340, 380], fill=(32, 36, 44))
+    buf = BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _make_distant_partial_image(helmet_color=(250, 210, 15)) -> bytes:
+    im = Image.new("RGB", (800, 560), (205, 215, 225))
+    d = ImageDraw.Draw(im)
+    for x in range(30, 770, 80):
+        d.line([(x, 0), (x, 560)], fill=(150, 160, 170), width=2)
+    # Distant / angled partial worker near edge
+    d.rectangle([680, 340, 725, 450], fill=(240, 180, 20), outline=(30, 30, 30), width=2)
+    d.ellipse([690, 312, 715, 338], fill=(215, 170, 135))
+    d.chord([688, 306, 717, 328], start=180, end=360, fill=helmet_color)
+    buf = BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def evaluate_vision_and_quality(tmp_dir: Path) -> dict:
     pipeline = VisionPipeline()
     status = pipeline.get_status()
 
-    # Evaluate real OpenCV image quality gate (adequate vs degraded) across 6 synthetic samples
+    # 9-condition dataset covering normal, low-light, occlusion, distant, multi-worker, partial body, blur, helmet colors, angled
     samples = [
-        ("sharp_no_hat.png", make_synthetic_scene(label="SHARP1", has_hardhat=False), False),
-        ("sharp_with_hat.png", make_synthetic_scene(label="SHARP2", has_hardhat=True), False),
-        ("sharp_scaffold.png", make_synthetic_scene(label="SHARP3", scaffold_bar=True), False),
-        ("blurry_occluded.png", make_synthetic_scene(label="BLUR1", occluded=True, blurry=True), True),
-        ("blurry_ppe.png", make_synthetic_scene(label="BLUR2", has_hardhat=False, blurry=True), True),
-        ("blurry_multi.png", make_synthetic_scene(label="BLUR3", worker_count=2, blurry=True), True),
+        ("normal_no_hat.png", make_synthetic_scene(label="NORMAL_NO_HAT", has_hardhat=False), False, "normal_lighting"),
+        ("normal_white_helmet.png", _make_distant_partial_image((245, 245, 245)), False, "different_helmet_color"),
+        ("normal_yellow_helmet.png", make_synthetic_scene(label="NORMAL_HAT", has_hardhat=True), False, "normal_lighting"),
+        ("multi_workers.png", make_synthetic_scene(label="MULTI", worker_count=3, has_hardhat=True), False, "multiple_workers"),
+        ("distant_partial_angled.png", _make_distant_partial_image((250, 140, 20)), False, "distant_partial_angled"),
+        ("low_light_scene.png", _make_low_light_image(), True, "low_lighting"),
+        ("blurry_occluded.png", make_synthetic_scene(label="BLUR_OCC", occluded=True, blurry=True), True, "occluded_and_blurry"),
+        ("blurry_ppe.png", make_synthetic_scene(label="BLUR_PPE", has_hardhat=False, blurry=True), True, "blurry_photograph"),
+        ("blurry_multi.png", make_synthetic_scene(label="BLUR_MULTI", worker_count=2, blurry=True), True, "blurry_multi_worker"),
     ]
 
     latencies_ms = []
     tp = fp = tn = fn = 0
-    for name, raw, expected_degraded in samples:
+    condition_breakdown = []
+    for name, raw, expected_degraded, condition in samples:
         p = tmp_dir / name
         p.write_bytes(raw)
         t0 = perf_counter()
         q = analyze_image_quality(p)
         cand = pipeline.analyze_evidence(image_path=p, observation_text="Evaluation sample")
-        latencies_ms.append((perf_counter() - t0) * 1000.0)
-        pred_degraded = q.is_blurry or q.is_low_resolution or q.quality_grade in ("poor", "unreadable")
+        elapsed = round((perf_counter() - t0) * 1000.0, 2)
+        latencies_ms.append(elapsed)
+        pred_degraded = q.is_blurry or q.is_low_light or q.is_low_resolution or q.quality_grade in ("poor", "unreadable")
         if expected_degraded and pred_degraded:
             tp += 1
         elif not expected_degraded and pred_degraded:
@@ -71,6 +104,7 @@ def evaluate_vision_and_quality(tmp_dir: Path) -> dict:
             tn += 1
         else:
             fn += 1
+        condition_breakdown.append({"condition": condition, "quality_grade": q.quality_grade, "expected_degraded": expected_degraded, "predicted_degraded": pred_degraded, "latency_ms": elapsed})
         assert cand.model_confidence is None if not status["weights_installed"] else cand.model_confidence is not None
 
     return {
@@ -78,12 +112,13 @@ def evaluate_vision_and_quality(tmp_dir: Path) -> dict:
         "ppe_object_detection_evaluated": bool(status["weights_installed"]),
         "ppe_object_detection_note": (
             "PPE object-detection model precision/recall is NOT evaluated because no optional ONNX PPE weights are installed in models/. "
-            "Quality gate metrics below are real measurements from OpenCV."
+            "Quality & uncertainty gate metrics below are real measurements from OpenCV."
         ),
         "quality_gate_samples": len(samples),
         "quality_gate_confusion_matrix": {"tp_degraded": tp, "fp_degraded": fp, "tn_adequate": tn, "fn_adequate": fn},
         "quality_gate_metrics": _prf(tp, fp, fn),
         "mean_inference_ms": round(sum(latencies_ms) / len(latencies_ms), 2),
+        "condition_breakdown": condition_breakdown,
     }
 
 
@@ -97,17 +132,16 @@ def evaluate_risk_engine() -> dict:
         (4, 4, 1.5, 1.0, 24.0, "critical"),
         (5, 5, 1.5, 1.0, 37.5, "critical"),
         (4, 5, 1.0, 0.75, 15.0, "high"),
+        (5, 1, 1.0, 1.0, 5.0, "low"),
+        (4, 5, 2.0, 0.5, 20.0, "critical"),
     ]
-    passed = 0
-    for l, c, e, ctrl, exp_score, exp_sev in cases:
-        res = calculate_risk(likelihood=l, consequence=c, exposure=e, existing_controls_factor=ctrl)
-        if res.final_score == exp_score and res.severity_level == exp_sev:
-            passed += 1
-    return {
-        "total_cases": len(cases),
-        "passed_cases": passed,
-        "consistency_rate": round(passed / len(cases), 4),
-    }
+    passed = sum(
+        1
+        for l, c, e, ctrl, exp_score, exp_sev in cases
+        if (res := calculate_risk(likelihood=l, consequence=c, exposure=e, existing_controls_factor=ctrl)).final_score == exp_score
+        and res.severity_level == exp_sev
+    )
+    return {"total_cases": len(cases), "passed_cases": passed, "consistency_rate": round(passed / len(cases), 4)}
 
 
 def evaluate_verification_comparator(tmp_dir: Path) -> dict:
@@ -119,11 +153,8 @@ def evaluate_verification_comparator(tmp_dir: Path) -> dict:
     rem1 = make_synthetic_scene(label="REM1", has_hardhat=True, remediated=True)
     rem2 = make_synthetic_scene(label="REM2", has_hardhat=True, has_vest=True, remediated=True)
     blur = make_synthetic_scene(label="BLUR_VER", has_hardhat=True, blurry=True)
-    ambig = make_synthetic_scene(label="ORIG", has_hardhat=False)  # duplicate!
+    dup = make_synthetic_scene(label="ORIG", has_hardhat=False)
 
-    import numpy as np
-    from PIL import Image
-    from io import BytesIO
     rng = np.random.default_rng(42)
     unrel_img = Image.fromarray(rng.integers(160, 255, size=(400, 500, 3), dtype=np.uint8))
     ubuf = BytesIO()
@@ -131,18 +162,21 @@ def evaluate_verification_comparator(tmp_dir: Path) -> dict:
     unrelated = ubuf.getvalue()
 
     pairs = [
-        ("valid_remediation_1.png", rem1, "Worker wearing compliant hard hat and vest.", "VERIFIED"),
-        ("valid_remediation_2.png", rem2, "Hard hat issued and Zone B signage verified.", "VERIFIED"),
-        ("duplicate_photo.png", ambig, "Re-uploaded original photo.", "REJECTED"),
-        ("unrelated_noise.png", unrelated, "Wrong site photo.", "REJECTED"),
-        ("blurry_proof.png", blur, "Blurry capture after fix.", "INCONCLUSIVE"),
+        ("valid_ppe_1.png", rem1, "missing_hard_hat", "Worker wearing compliant EN397 hard hat and vest.", "VERIFIED"),
+        ("valid_ppe_2.png", rem2, "missing_hard_hat", "Hard hat issued and Zone B PPE compliance verified.", "VERIFIED"),
+        ("valid_electrical.png", rem1, "electrical_safety", "Cable isolated via LOTO and replaced by qualified electrician.", "VERIFIED"),
+        ("incomplete_electrical.png", rem1, "electrical_safety", "Area looks fine now.", "INCONCLUSIVE"),
+        ("incomplete_scaffold.png", rem2, "scaffolding", "Done working on it.", "INCONCLUSIVE"),
+        ("duplicate_photo.png", dup, "missing_hard_hat", "Hard hat issued.", "REJECTED"),
+        ("unrelated_noise.png", unrelated, "missing_hard_hat", "Hard hat issued.", "REJECTED"),
+        ("blurry_proof.png", blur, "missing_hard_hat", "Hard hat issued.", "INCONCLUSIVE"),
     ]
 
     confusion: dict[str, dict[str, int]] = {
         o: {"VERIFIED": 0, "REJECTED": 0, "INCONCLUSIVE": 0} for o in ("VERIFIED", "REJECTED", "INCONCLUSIVE")
     }
     correct = 0
-    for name, raw, notes, expected in pairs:
+    for name, raw, cat, notes, expected in pairs:
         p = tmp_dir / name
         p.write_bytes(raw)
         sha = hashlib.sha256(raw).hexdigest()
@@ -151,8 +185,9 @@ def evaluate_verification_comparator(tmp_dir: Path) -> dict:
             original_sha256=orig_sha,
             corrective_path=p,
             corrective_sha256=sha,
-            action_description="Issue compliant hard hat",
+            action_description="Remediate finding",
             supervisor_notes=notes,
+            hazard_category=cat,
         )
         confusion[expected][res.outcome] += 1
         if res.outcome == expected:
@@ -173,7 +208,6 @@ def evaluate_agents() -> dict:
         bootstrap_rbac_and_defaults(db)
         total_execs = db.query(AgentExecution).count()
         failed_execs = db.query(AgentExecution).filter(AgentExecution.status == "failed").count()
-        # Verify ToolRegistry blocks unauthorized call
         blocked_ok = False
         ex = AgentExecution(workflow_id="eval-wf", agent_name="InspectionAgent", trigger_type="eval", status="running")
         db.add(ex)
@@ -214,30 +248,30 @@ def main() -> None:
 
     report_md = f"""# SiteGuard AI — Technical Evaluation Report
 
-> **Methodology & Honesty Guarantee:** Every number in this report is measured directly by `evaluation/run_evaluation.py` against local synthetic test suites and persisted database records. No accuracy claims or metrics are fabricated.
+> **Methodology & Honesty Guarantee:** Every number in this report is measured directly by `evaluation/run_evaluation.py` against local synthetic test suites and persisted database records. No accuracy claims or metrics are fabricated, and synthetic evaluations are never presented as field validation.
 
-## 1. Computer Vision & Image Quality Pipeline
+## 1. Computer Vision & Multi-Condition Image Quality Gate
 
 - **Active Mode:** `{v["vision_adapter_status"]["mode"]}` (`{v["vision_adapter_status"]["model_name"]}`)
 - **PPE Weights Installed:** `{v["vision_adapter_status"]["weights_installed"]}`
 - **PPE Object-Detection Limitation:** {v["ppe_object_detection_note"]}
-- **OpenCV Image Quality Gate (n={v["quality_gate_samples"]} synthetic images):**
+- **OpenCV Quality & Uncertainty Gate (n={v["quality_gate_samples"]} synthetic conditions: normal lighting, low lighting, occlusion, distant/angled partial worker, multi-worker, helmet color variance, blur):**
   - Precision (Degraded Detection): **{v["quality_gate_metrics"]["precision"]}**
   - Recall (Degraded Detection): **{v["quality_gate_metrics"]["recall"]}**
   - F1 Score: **{v["quality_gate_metrics"]["f1"]}**
   - Confusion Matrix: `{v["quality_gate_confusion_matrix"]}`
-  - Mean Quality + Pipeline Analysis Time: **{v["mean_inference_ms"]} ms/image**
+  - Mean Analysis Latency: **{v["mean_inference_ms"]} ms/image**
 
 ## 2. Deterministic Risk Assessment Engine
 
-- **Test Cases Executed:** {r["total_cases"]}
+- **Test Cases Executed:** {r["total_cases"]} (including boundary thresholds & configuration factors)
 - **Passed Cases:** {r["passed_cases"]}
 - **Deterministic Rule Consistency Rate:** **{r["consistency_rate"] * 100:.1f}%**
 - **Note:** Uses configurable demonstration matrix; not represented as an officially certified statutory safety standard.
 
-## 3. Verification Before/After Evidence Comparator
+## 3. Hazard-Specific Verification Decision Engine
 
-- **Synthetic Evidence Pairs Evaluated:** {ver["total_pairs"]}
+- **Synthetic Evidence Pairs Evaluated:** {ver["total_pairs"]} (valid PPE, valid electrical w/ LOTO, incomplete electrical, incomplete scaffolding, duplicate photo, unrelated scene, blurry proof)
 - **Correct Outcomes (`VERIFIED` / `REJECTED` / `INCONCLUSIVE`):** {ver["correct_outcomes"]}/{ver["total_pairs"]} (**{ver["accuracy"] * 100:.1f}%**)
 - **Confusion Matrix:** `{json.dumps(ver["confusion_matrix"])}`
 

@@ -4,8 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Upload, ShieldCheck } from 'lucide-react';
+import { HardHat, ShieldAlert, ShieldCheck, Upload, Wrench, Zap } from 'lucide-react';
 import { apiRequest } from '@/services/api';
+import { useI18n } from '@/context/I18nContext';
 import type { SiteSummary, ZoneItem } from '@/types';
 import { Button, Card, ErrorBanner } from '@/components/ui/Primitives';
 
@@ -21,22 +22,29 @@ const INSPECTION_TYPES = [
   'General Site Inspection',
 ];
 
-const inspectionSchema = z.object({
-  site_id: z.string().min(1, 'Construction site is required'),
-  zone_id: z.string().optional(),
-  inspection_type: z.string().min(1, 'Inspection type is required'),
-  summary_notes: z.string().min(5, 'Please enter a brief observation or description (min 5 chars)'),
-  worker_friendly_mode: z.boolean().default(false),
-});
-
-type InspectionFormValues = z.infer<typeof inspectionSchema>;
+const WORKER_TILES = [
+  { type: 'PPE Compliance', labelEn: 'Missing Hard Hat / Vest', labelAr: 'خوذة أو سترة سلامة مفقودة', preset: 'Worker observed without required PPE in active work zone.', icon: HardHat },
+  { type: 'Scaffolding', labelEn: 'Unsafe Scaffolding / Edge', labelAr: 'سقالة أو حافة غير آمنة', preset: 'Scaffolding guardrail or platform stability concern observed.', icon: ShieldAlert },
+  { type: 'Housekeeping', labelEn: 'Blocked Exit / Walkway', labelAr: 'ممر أو مخرج طوارئ مسدود', preset: 'Material or debris obstructing site walkway or emergency exit.', icon: Wrench },
+  { type: 'Electrical Safety', labelEn: 'Exposed Cable / Panel', labelAr: 'كابل مكشوف أو لوحة كهرباء', preset: 'Damaged electrical cable or unsecured distribution panel noticed.', icon: Zap },
+];
 
 export const InspectionCreatePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { lang, t } = useI18n();
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const inspectionSchema = z.object({
+    site_id: z.string().min(1, t('err_site_required')),
+    zone_id: z.string().optional(),
+    inspection_type: z.string().min(1, 'Inspection type is required'),
+    summary_notes: z.string().min(5, t('err_notes_short')),
+    worker_friendly_mode: z.boolean().default(false),
+  });
+  type InspectionFormValues = z.infer<typeof inspectionSchema>;
 
   const { data: sites = [] } = useQuery({
     queryKey: ['sites'],
@@ -55,6 +63,7 @@ export const InspectionCreatePage: React.FC = () => {
   });
 
   const selectedSiteId = watch('site_id');
+  const selectedType = watch('inspection_type');
   const workerMode = watch('worker_friendly_mode');
 
   const { data: siteDetail } = useQuery({
@@ -91,7 +100,7 @@ export const InspectionCreatePage: React.FC = () => {
 
       if (submitNow) {
         await apiRequest(`/inspections/${created.id}/submit`, { method: 'POST' });
-        navigate('/hazards');
+        navigate(`/inspections/${created.id}`);
       } else {
         navigate('/inspections');
       }
@@ -115,7 +124,7 @@ export const InspectionCreatePage: React.FC = () => {
             checked={workerMode}
             onChange={(e) => setValue('worker_friendly_mode', e.target.checked)}
           />
-          <span>Simple Worker Reporting Mode</span>
+          <span>{t('worker_mode')}</span>
         </label>
       </div>
 
@@ -126,10 +135,12 @@ export const InspectionCreatePage: React.FC = () => {
           {workerMode && (
             <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-md p-3 text-xs flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>
-                <strong>Worker-Friendly Mode:</strong> Just select where you are, what you noticed in plain words, and attach a photo. No technical AI terms required.
-              </span>
+              <span>{t('worker_banner')}</span>
             </div>
+          )}
+
+          {workerMode && (
+            <div className="text-xs font-bold text-navy-900">{t('worker_step_where')}</div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -155,14 +166,44 @@ export const InspectionCreatePage: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Inspection Category *</label>
-            <select {...register('inspection_type')} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white">
-              {INSPECTION_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-          </div>
+          {workerMode ? (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-navy-900">{t('worker_step_what')}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {WORKER_TILES.map((tile) => {
+                  const Icon = tile.icon;
+                  const active = selectedType === tile.type;
+                  return (
+                    <button
+                      key={tile.type}
+                      type="button"
+                      onClick={() => {
+                        setValue('inspection_type', tile.type);
+                        if (!watch('summary_notes')) setValue('summary_notes', tile.preset);
+                      }}
+                      className={`p-3 rounded-lg border text-left flex items-center gap-2.5 transition ${
+                        active ? 'border-navy-800 bg-navy-50 text-navy-900' : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <Icon className="w-5 h-5 shrink-0 text-navy-700" />
+                      <span className="text-xs font-semibold">{lang === 'ar' ? tile.labelAr : tile.labelEn}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Inspection Category *</label>
+              <select {...register('inspection_type')} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white">
+                {INSPECTION_TYPES.map((tp) => (
+                  <option key={tp} value={tp}>{tp}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {workerMode && <div className="text-xs font-bold text-navy-900">{t('worker_step_photo')}</div>}
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -170,7 +211,7 @@ export const InspectionCreatePage: React.FC = () => {
             </label>
             <textarea
               {...register('summary_notes')}
-              rows={4}
+              rows={3}
               placeholder="Describe what you observed (e.g., Worker without hard hat near Zone B Level 3 rebar staging)."
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
             />
@@ -197,11 +238,13 @@ export const InspectionCreatePage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button type="button" variant="secondary" disabled={submitting} onClick={handleSubmit((v) => onSubmit(v, false))}>
-              Save as Draft
-            </Button>
+            {!workerMode && (
+              <Button type="button" variant="secondary" disabled={submitting} onClick={handleSubmit((v) => onSubmit(v, false))}>
+                {t('save_draft')}
+              </Button>
+            )}
             <Button type="button" disabled={submitting} onClick={handleSubmit((v) => onSubmit(v, true))}>
-              {submitting ? 'Submitting & Analyzing...' : 'Submit & Run AI Hazard Analysis'}
+              {submitting ? 'Submitting...' : (workerMode ? t('worker_submit') : t('standard_submit'))}
             </Button>
           </div>
         </form>

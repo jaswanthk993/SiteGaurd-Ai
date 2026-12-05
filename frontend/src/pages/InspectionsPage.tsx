@@ -96,7 +96,7 @@ export const InspectionsPage: React.FC = () => {
                   <tr key={insp.id} className="hover:bg-slate-50/70">
                     <td className="py-3 pr-3 font-semibold text-navy-900">
                       <div className="flex items-center gap-1.5">
-                        <span>{insp.reference_code}</span>
+                        <Link to={`/inspections/${insp.id}`} className="hover:underline">{insp.reference_code}</Link>
                         <DemoBadge isDemo={insp.is_synthetic_demo} />
                       </div>
                     </td>

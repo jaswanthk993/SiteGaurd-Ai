@@ -27,6 +27,16 @@ interface DashboardResponse {
     operational_sites_count: number;
     note: string;
   };
+  societal_impact_indicators?: {
+    hazard_to_owner_assignment_rate_pct: number;
+    confirmed_hazards_with_deadlines_pct: number;
+    overdue_corrective_actions_count: number;
+    verified_closure_rate_pct: number;
+    repeat_hazard_frequency_pct: number;
+    median_time_to_action_hours: number | null;
+    median_time_to_closure_hours: number | null;
+    data_scope: string;
+  };
   kpis: {
     total_sites: number;
     total_inspections: number;
@@ -100,17 +110,15 @@ export const DashboardPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Safety Operations Executive Dashboard</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            All metrics computed live from database records — zero hardcoded statistics.
-          </p>
+          <h1 className="text-xl font-bold text-slate-900">{t('dashboard_title')}</h1>
+          <p className="text-xs text-slate-500 mt-0.5">{t('dashboard_subtitle')}</p>
         </div>
         <div className="flex gap-2">
           <Link to="/inspections/new" className="px-3 py-2 rounded-md bg-navy-800 text-white text-xs font-medium hover:bg-navy-900">
-            New Inspection
+            {t('create_inspection')}
           </Link>
           <Link to="/verification" className="px-3 py-2 rounded-md bg-white border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-50">
-            Verification Center
+            {t('nav_verification')}
           </Link>
         </div>
       </div>
@@ -140,6 +148,48 @@ export const DashboardPage: React.FC = () => {
           );
         })}
       </div>
+
+      {data.societal_impact_indicators && (
+        <Card
+          title={t('societal_title')}
+          subtitle={`${t('societal_subtitle')} (${data.societal_impact_indicators.data_scope.replace(/_/g, ' ')})`}
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
+            <div className="p-2.5 rounded bg-slate-50 border">
+              <div className="text-slate-500">Hazard-to-Owner Rate</div>
+              <div className="text-lg font-bold text-navy-900 mt-1">{data.societal_impact_indicators.hazard_to_owner_assignment_rate_pct}%</div>
+            </div>
+            <div className="p-2.5 rounded bg-slate-50 border">
+              <div className="text-slate-500">Confirmed w/ Deadlines</div>
+              <div className="text-lg font-bold text-navy-900 mt-1">{data.societal_impact_indicators.confirmed_hazards_with_deadlines_pct}%</div>
+            </div>
+            <div className="p-2.5 rounded bg-slate-50 border">
+              <div className="text-slate-500">Overdue Visibility</div>
+              <div className="text-lg font-bold text-red-700 mt-1">{data.societal_impact_indicators.overdue_corrective_actions_count}</div>
+            </div>
+            <div className="p-2.5 rounded bg-slate-50 border">
+              <div className="text-slate-500">Verified Closure Rate</div>
+              <div className="text-lg font-bold text-emerald-700 mt-1">{data.societal_impact_indicators.verified_closure_rate_pct}%</div>
+            </div>
+            <div className="p-2.5 rounded bg-slate-50 border">
+              <div className="text-slate-500">Repeat Hazard Freq.</div>
+              <div className="text-lg font-bold text-amber-700 mt-1">{data.societal_impact_indicators.repeat_hazard_frequency_pct}%</div>
+            </div>
+            <div className="p-2.5 rounded bg-slate-50 border">
+              <div className="text-slate-500">Median Time to Action</div>
+              <div className="text-lg font-bold text-slate-800 mt-1">
+                {data.societal_impact_indicators.median_time_to_action_hours !== null ? `${data.societal_impact_indicators.median_time_to_action_hours}h` : 'N/A'}
+              </div>
+            </div>
+            <div className="p-2.5 rounded bg-slate-50 border">
+              <div className="text-slate-500">Median Time to Closure</div>
+              <div className="text-lg font-bold text-slate-800 mt-1">
+                {data.societal_impact_indicators.median_time_to_closure_hours !== null ? `${data.societal_impact_indicators.median_time_to_closure_hours}h` : 'N/A'}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {k.total_inspections === 0 ? (
         <EmptyState

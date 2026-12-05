@@ -49,8 +49,9 @@ describe('SiteGuard AI Frontend Components', () => {
     const toggle = screen.getByLabelText(/Simple Worker Reporting Mode/i);
     fireEvent.click(toggle);
     expect(screen.getByText(/Worker-Friendly Mode:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Missing Hard Hat \/ Vest/i)).toBeInTheDocument();
 
-    const submitBtn = screen.getByText(/Submit & Run AI Hazard Analysis/i);
+    const submitBtn = screen.getByText(/Send Safety Report/i);
     fireEvent.click(submitBtn);
     expect(await screen.findByText(/Construction site is required/i)).toBeInTheDocument();
   });

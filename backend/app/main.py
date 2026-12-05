@@ -21,6 +21,7 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    settings.validate_security_posture()
     app = FastAPI(
         title="SiteGuard AI API",
         description="Autonomous Construction Safety, Hazard Intelligence & Verified Corrective-Action Platform",
