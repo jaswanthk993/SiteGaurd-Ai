@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, Mail } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -15,10 +15,33 @@ const DEMO_ACCOUNTS = [
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('manager@siteguard.ai');
-  const [password, setPassword] = useState('SiteGuard123!');
+  const initialDemoEnabled = import.meta.env.VITE_DISABLE_DEMO !== 'true';
+  const [demoMode, setDemoMode] = useState(initialDemoEnabled);
+  const [email, setEmail] = useState(initialDemoEnabled ? 'manager@siteguard.ai' : '');
+  const [password, setPassword] = useState(initialDemoEnabled ? 'SiteGuard123!' : '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/health')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const enabled = data.demo_login_enabled !== false;
+        setDemoMode(enabled);
+        if (!enabled) {
+          setEmail('');
+          setPassword('');
+        }
+      })
+      .catch(() => {
+        // ignore health check errors in offline unit tests
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,26 +106,28 @@ export const LoginPage: React.FC = () => {
             {submitting ? 'Signing in...' : 'Sign In to Operations Platform'}
           </Button>
 
-          <div className="pt-3 border-t border-slate-200">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
-              Demo Role Quick-Select (Password: SiteGuard123!)
+          {demoMode && (
+            <div className="pt-3 border-t border-slate-200">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                Demo Role Quick-Select (Password: SiteGuard123!)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword('SiteGuard123!');
+                    }}
+                    className="px-2 py-1 text-xs rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword('SiteGuard123!');
-                  }}
-                  className="px-2 py-1 text-xs rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
 
           <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
             Decision-support safety system. AI does not independently certify site safety or replace authorized safety officers.

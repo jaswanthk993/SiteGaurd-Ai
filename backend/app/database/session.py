@@ -21,13 +21,14 @@ def _build_engine():
             if db_file and db_file != ":memory:":
                 from pathlib import Path
                 Path(db_file).parent.mkdir(parents=True, exist_ok=True)
-    eng = create_engine(url, connect_args=connect_args, future=True)
+    eng = create_engine(url, connect_args=connect_args, pool_pre_ping=True, future=True)
 
     if url.startswith("sqlite"):
         @event.listens_for(eng, "connect")
         def _set_sqlite_pragma(dbapi_conn, _connection_record):
             cursor = dbapi_conn.cursor()
             cursor.execute("PRAGMA foreign_keys=ON;")
+            cursor.execute("PRAGMA journal_mode=WAL;")
             cursor.close()
 
     return eng

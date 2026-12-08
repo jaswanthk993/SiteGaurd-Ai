@@ -27,6 +27,9 @@ class Settings(BaseSettings):
 
     enable_external_llm: bool = False
     llm_api_key: str = ""
+    seed_demo_users: bool = False
+    admin_email: str = ""
+    admin_password: str = ""
 
     @property
     def storage_path(self) -> Path:
@@ -62,8 +65,10 @@ class Settings(BaseSettings):
         return p
 
     def validate_security_posture(self) -> None:
-        if self.env.lower() == "production" and "dev-only-ephemeral-secret-key" in self.secret_key:
-            raise RuntimeError("SITEGUARD_SECRET_KEY must be set to a strong secret in production.")
+        if self.env.lower() == "production":
+            weak_markers = ("dev-only-ephemeral-secret-key", "change-me-to-a-long-random-secret")
+            if any(m in self.secret_key for m in weak_markers) or len(self.secret_key) < 32:
+                raise RuntimeError("SITEGUARD_SECRET_KEY must be set to a strong random secret (>=32 chars) in production.")
 
     @property
     def cors_origin_list(self) -> List[str]:

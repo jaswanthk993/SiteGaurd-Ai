@@ -48,6 +48,21 @@ def _login(client: TestClient, email: str, password: str = "SiteGuard123!") -> s
     return resp.json()["access_token"]
 
 
+def test_production_secret_key_posture():
+    from app.core.config import Settings
+
+    weak = Settings(env="production", secret_key="change-me-to-a-long-random-secret-at-least-32-chars")
+    with pytest.raises(RuntimeError):
+        weak.validate_security_posture()
+
+    short = Settings(env="production", secret_key="too-short")
+    with pytest.raises(RuntimeError):
+        short.validate_security_posture()
+
+    strong = Settings(env="production", secret_key="A9f!kL2pQ8zX4mR7wT1vY6nB3cH5jD0s")
+    strong.validate_security_posture()
+
+
 def test_deterministic_risk_calculation():
     r1 = calculate_risk(likelihood=4, consequence=4, exposure=1.5, existing_controls_factor=1.0, category="missing_hard_hat")
     r2 = calculate_risk(likelihood=4, consequence=4, exposure=1.5, existing_controls_factor=1.0, category="missing_hard_hat")

@@ -1,6 +1,7 @@
 from typing import Dict, List
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models.auth import Permission, Role, RolePermission, User
 from app.models.sites import SafetyRuleConfiguration
@@ -120,23 +121,39 @@ def bootstrap_rbac_and_defaults(db: Session) -> None:
         role_map[role_name] = role
     db.flush()
 
-    default_users = [
-        ("admin@siteguard.ai", "Amina Al Mansoori", "Administrator", "Platform Administrator", "SiteGuard123!"),
-        ("manager@siteguard.ai", "Tariq Al Hashimi", "Safety Manager", "HSE Safety Manager", "SiteGuard123!"),
-        ("inspector@siteguard.ai", "Rami Haddad", "Site Inspector", "Senior Site Inspector", "SiteGuard123!"),
-        ("reviewer@siteguard.ai", "Nadia Kareem", "Reviewer", "Safety Compliance Reviewer", "SiteGuard123!"),
-        ("supervisor@siteguard.ai", "Khalid Darwish", "Supervisor", "Zone B Site Supervisor", "SiteGuard123!"),
-    ]
-    for email, full_name, role_name, job_title, pwd in default_users:
-        user = db.query(User).filter(User.email == email).first()
-        if not user:
+    settings = get_settings()
+    if settings.env.lower() != "production" or settings.seed_demo_users:
+        default_users = [
+            ("admin@siteguard.ai", "Amina Al Mansoori", "Administrator", "Platform Administrator", "SiteGuard123!"),
+            ("manager@siteguard.ai", "Tariq Al Hashimi", "Safety Manager", "HSE Safety Manager", "SiteGuard123!"),
+            ("inspector@siteguard.ai", "Rami Haddad", "Site Inspector", "Senior Site Inspector", "SiteGuard123!"),
+            ("reviewer@siteguard.ai", "Nadia Kareem", "Reviewer", "Safety Compliance Reviewer", "SiteGuard123!"),
+            ("supervisor@siteguard.ai", "Khalid Darwish", "Supervisor", "Zone B Site Supervisor", "SiteGuard123!"),
+        ]
+        for email, full_name, role_name, job_title, pwd in default_users:
+            user = db.query(User).filter(User.email == email).first()
+            if not user:
+                db.add(
+                    User(
+                        email=email,
+                        full_name=full_name,
+                        password_hash=hash_password(pwd),
+                        role_id=role_map[role_name].id,
+                        job_title=job_title,
+                        preferred_language="en",
+                        is_active=True,
+                    )
+                )
+    elif settings.admin_email and settings.admin_password:
+        admin_email = settings.admin_email.lower().strip()
+        if not db.query(User).filter(User.email == admin_email).first():
             db.add(
                 User(
-                    email=email,
-                    full_name=full_name,
-                    password_hash=hash_password(pwd),
-                    role_id=role_map[role_name].id,
-                    job_title=job_title,
+                    email=admin_email,
+                    full_name="Platform Administrator",
+                    password_hash=hash_password(settings.admin_password),
+                    role_id=role_map["Administrator"].id,
+                    job_title="Administrator",
                     preferred_language="en",
                     is_active=True,
                 )

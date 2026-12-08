@@ -35,70 +35,70 @@
       "f1": 1.0,
       "support": 4
     },
-    "mean_inference_ms": 134.95,
+    "mean_inference_ms": 274.25,
     "condition_breakdown": [
       {
         "condition": "normal_lighting",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 206.54
+        "latency_ms": 326.03
       },
       {
         "condition": "different_helmet_color",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 162.03
+        "latency_ms": 298.41
       },
       {
         "condition": "normal_lighting",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 123.05
+        "latency_ms": 312.48
       },
       {
         "condition": "multiple_workers",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 133.71
+        "latency_ms": 307.04
       },
       {
         "condition": "distant_partial_angled",
         "quality_grade": "good",
         "expected_degraded": false,
         "predicted_degraded": false,
-        "latency_ms": 138.36
+        "latency_ms": 282.3
       },
       {
         "condition": "low_lighting",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 121.68
+        "latency_ms": 256.3
       },
       {
         "condition": "occluded_and_blurry",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 120.24
+        "latency_ms": 228.25
       },
       {
         "condition": "blurry_photograph",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 104.24
+        "latency_ms": 204.41
       },
       {
         "condition": "blurry_multi_worker",
         "quality_grade": "poor",
         "expected_degraded": true,
         "predicted_degraded": true,
-        "latency_ms": 104.71
+        "latency_ms": 253.01
       }
     ]
   },

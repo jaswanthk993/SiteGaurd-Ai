@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import get_settings
 from app.core.deps import AuthenticatedUser, require_permission
 from app.database.session import get_db
 from app.models.governance import AgentExecution, AgentToolInvocation, AuditEvent, Notification
@@ -23,6 +24,7 @@ router = APIRouter(tags=["Agents, Analytics, Notifications & Reports"])
 
 @router.get("/health")
 def health_check(db: Session = Depends(get_db)):
+    settings = get_settings()
     db_ok = True
     try:
         db.query(ConstructionSite).count()
@@ -30,6 +32,8 @@ def health_check(db: Session = Depends(get_db)):
         db_ok = False
     return {
         "status": "ok" if db_ok else "degraded",
+        "environment": settings.env,
+        "demo_login_enabled": settings.env.lower() != "production",
         "database": "connected" if db_ok else "error",
         "vision": VisionPipeline().get_status(),
     }

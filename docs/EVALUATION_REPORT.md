@@ -12,7 +12,7 @@
   - Recall (Degraded Detection): **1.0**
   - F1 Score: **1.0**
   - Confusion Matrix: `{'tp_degraded': 4, 'fp_degraded': 0, 'tn_adequate': 5, 'fn_adequate': 0}`
-  - Mean Analysis Latency: **134.95 ms/image**
+  - Mean Analysis Latency: **274.25 ms/image**
 
 ## 2. Deterministic Risk Assessment Engine
 

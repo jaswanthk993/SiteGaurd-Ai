@@ -284,7 +284,20 @@ npm --prefix frontend run dev
 ```
 Open **`http://localhost:5173`** in your browser.
 
-### Demo Accounts (Password: `SiteGuard123!`)
+### 3. Production Docker & GitHub Actions CI
+
+Deploy locally or on any server with Docker Compose:
+```powershell
+$env:SITEGUARD_SECRET_KEY="replace-with-random-32plus-char-secret"
+$env:SITEGUARD_ADMIN_EMAIL="admin@yourcompany.com"
+$env:SITEGUARD_ADMIN_PASSWORD="StrongPassword123!"
+docker compose up --build -d
+```
+The Nginx frontend (`http://localhost:8080`) proxies `/api/` to the FastAPI backend (`uvicorn` with 2 workers), persists data in the `siteguard_storage` volume, disables demo quick-login buttons in `production` mode, and refuses weak default secret keys.
+
+GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) automatically runs Pytest, `evaluation/run_evaluation.py`, TypeScript/Vite production build, and Vitest on every push or pull request to `main`.
+
+### Demo Accounts (Development Mode Only — Password: `SiteGuard123!`)
 | Role | Email | Primary Demo Step |
 |---|---|---|
 | **Site Inspector** | `inspector@siteguard.ai` | Create inspections, Worker-Friendly intake, upload evidence |

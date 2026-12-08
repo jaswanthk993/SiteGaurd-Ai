@@ -1,0 +1,34 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: siteguard-backend
+    environment:
+      SITEGUARD_ENV: ${SITEGUARD_ENV:-production}
+      SITEGUARD_SECRET_KEY: ${SITEGUARD_SECRET_KEY:?Set SITEGUARD_SECRET_KEY (>=32 chars)}
+      SITEGUARD_DATABASE_URL: ${SITEGUARD_DATABASE_URL:-sqlite:////app/storage/siteguard.db}
+      SITEGUARD_STORAGE_DIR: /app/storage
+      SITEGUARD_MODELS_DIR: /app/models
+      SITEGUARD_CORS_ORIGINS: ${SITEGUARD_CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      SITEGUARD_ADMIN_EMAIL: ${SITEGUARD_ADMIN_EMAIL:-}
+      SITEGUARD_ADMIN_PASSWORD: ${SITEGUARD_ADMIN_PASSWORD:-}
+      SITEGUARD_SEED_DEMO_USERS: ${SITEGUARD_SEED_DEMO_USERS:-false}
+    volumes:
+      - siteguard_storage:/app/storage
+      - ./models:/app/models:ro
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: siteguard-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  siteguard_storage:

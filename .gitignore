@@ -19,6 +19,8 @@ npm-debug.log*
 # Local Database & Runtime Storage
 storage/*.db
 storage/*.db-journal
+storage/*.db-shm
+storage/*.db-wal
 backend/tests/*.db
 storage/evidence/*
 !storage/evidence/.gitkeep
